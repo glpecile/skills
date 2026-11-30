@@ -175,7 +175,11 @@ sentences give no second meaning to decode.
 
 The table holds every link the work depends on, merged and closed ones too, so
 there is no separate Done section. Show each link by a short title, never a
-bare id, because "#123" means nothing a week later. This applies everywhere,
+bare id, because "#123" means nothing a week later. Start each State
+cell with one status word, then the details: `merged`, `open`, `draft`,
+`branch` (pushed, no PR), `local` (uncommitted or unpushed), `reverted` or
+`planned`. The user then reads the State column top to bottom and sees what is
+done without reading the details. This applies everywhere,
 in every ketchup reply: each PR, ticket, artifact, or page you name in Fixed,
 Waiting on, Needs you, Next, or a follow-up reply is a link,
 `[#123 <short title>](<url>)`. The user must reach it in one click. Put "not verified:
