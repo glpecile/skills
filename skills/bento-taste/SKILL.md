@@ -1,6 +1,6 @@
 ---
 name: bento-taste
-description: My aesthetic for web interfaces, with soft color bento tiles, no decorative lines and small playful motion. Use when building, restyling or reviewing a web page or component that has no design of its own, or when the user asks for the bento look. Not for matching a Figma frame (build-design).
+description: Styles web pages and components as soft color bento tiles, with no decorative lines and small playful motion. Use when building, restyling or reviewing a web page or component that has no design of its own, or when the user asks for the bento look. Not for matching a Figma frame (build-design).
 ---
 
 # Bento taste
