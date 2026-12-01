@@ -1,6 +1,7 @@
 ---
 name: arena
 description: Review a diff or PR with a panel of reviewers in parallel, check each finding with a fresh agent, and score the round for a hill climb across rounds. Use when another skill says to run an arena, or when the user says "arena" or "/arena".
+argument-hint: "[PR or branch] [+seat] [-seat] [+<skill>]"
 ---
 
 # Arena
@@ -14,7 +15,10 @@ The caller gives these. When the user calls arena, take the PR of the current br
 - **Target.** A PR (`O/R#<n>` at its `headRefOid`), or a local diff: repo path, comparison base, scoped files, untracked files included.
 - **Skill.** The caller's name, for the log. `arena` when the user calls it.
 - **Base.** Optional. The head that the last round reviewed.
-- **Seats.** Optional. Extra seats the caller adds, each with how it runs and its findings file, and default seats it turns off.
+- **Seats.** Optional. Extra seats the caller adds, each with how it runs and its findings file, and default seats it turns off. In the arguments (from the user or a caller):
+  - `-<seat>` turns a seat off, for example `-codex`. `+<seat>` turns a seat on when its skill or tool is there, even when its "When" is false, for example `+codex` on a small diff.
+  - `+<skill>` adds the seats that skill defines for an arena, with its seats turned off. Read that skill's `SKILL.md` and take its arena seats as written, for example `/arena 123 +bonk -codex`.
+  - A word wins over a caller default: the caller's `+codex` turns on a seat it turned off.
 - **Question.** Optional. A question that every seat answers in place of a general review, for example "what can this change break?".
 - **Wide.** The caller says the change is big or wide, or the diff has more than 400 changed lines or more than 10 files.
 
@@ -42,21 +46,21 @@ For each group, propose one line to the user. When rejected wins, propose a sect
 | ui | the diff changes web or React Native UI (components, styles, templates), and `ui-review` is installed | Subagent. Skip ui and motion for game engines, canvas, shaders and other non-DOM UI, where their rules misfire. |
 | motion | the same UI diffs, and `find-animation-opportunities` and `review-animations` are installed | Two subagents: one per skill. Each proposal is a `minor` finding. |
 | flake | the diff adds or changes a test file (`*.test.*`, `*.spec.*`, `__tests__/`, `test_*.py`, `*_test.go`, `*Test.kt`, `*Tests.swift`) | Subagent with [`references/flake-brief.md`](references/flake-brief.md). |
-| other model | the change is wide, or there is a question, and `codex login status` says logged in | Bash with `run_in_background: true`, below. |
+| codex | the change is wide, or there is a question, and `codex login status` says logged in | Bash with `run_in_background: true`, below. |
 
 A seat whose skill is missing is skipped. Say so in one line in the result. A caller that needs a seat checks for it before it runs the arena.
 
 **Subagent seats.** Give each one a self-contained prompt: the repo path, the target and its diff command, the scoped files, the path of that skill's `SKILL.md` with an order to read it whole, the question when there is one, and its output file. Naming a skill does not load it into a fresh agent. Each seat is read-only: it never edits, commits, posts or spawns agents. It replies with one line: `<seat>: N findings`.
 
-**Other model.** Different models find different real bugs. For a PR, check the head out first: `git fetch origin +pull/<n>/head:arena-<n> && git worktree add "$RUN/wt" arena-<n>`, and use `--base origin/<baseRefName>`. A local diff of work not committed yet uses `--uncommitted`.
+**Codex.** Different models find different real bugs. For a PR, check the head out first: `git fetch origin +pull/<n>/head:arena-<n> && git worktree add "$RUN/wt" arena-<n>`, and use `--base origin/<baseRefName>`. A local diff of work not committed yet uses `--uncommitted`.
 
 ```sh
-cd <repo or $RUN/wt> && codex exec review <--base <base> | --uncommitted> --ephemeral -o "$RUN/other-model.md" "<the question, or: report correctness bugs only>. For each finding give file, line, the quoted code and why it breaks."
+cd <repo or $RUN/wt> && codex exec review <--base <base> | --uncommitted> --ephemeral -o "$RUN/codex.md" "<the question, or: report correctness bugs only>. For each finding give file, line, the quoted code and why it breaks."
 ```
 
-With a question and no diff, use `codex exec -s read-only -C <repo> --ephemeral -o "$RUN/other-model.md" "<question>"`. Turn its answer into `$RUN/other-model.json` yourself, quote by quote. Then remove `$RUN/wt` and the `arena-<n>` branch.
+With a question and no diff, use `codex exec -s read-only -C <repo> --ephemeral -o "$RUN/codex.md" "<question>"`. Turn its answer into `$RUN/codex.json` yourself, quote by quote. Then remove `$RUN/wt` and the `arena-<n>` branch.
 
-**Dispatch.** Send every subagent seat in one message with `run_in_background: true`, and start the other-model command. Then run the in-session seats here while they work: correctness, and each caller seat that must run in session. Why: a subagent has no `Agent` tool, so a review skill that dispatches its own agents falls back to one inline pass in a subagent, with no warning.
+**Dispatch.** Send every subagent seat in one message with `run_in_background: true`, and start the codex command. Then run the in-session seats here while they work: correctness, and each caller seat that must run in session. Why: a subagent has no `Agent` tool, so a review skill that dispatches its own agents falls back to one inline pass in a subagent, with no warning.
 
 ## 3. Check every finding
 
@@ -116,7 +120,7 @@ jq -nc --arg skill <skill> --arg repo O/R --argjson pr <n or null> --arg branch 
 
 ## Question mode
 
-With a question (blast-radius step 6, for example), every seat answers that question about the target, in the same findings format, and the other-model seat runs. Sections 3 and 4 run as written. Report the merged answer in the caller's format, with the table under it. Log nothing: a question has no outcome to climb.
+With a question (blast-radius step 6, for example), every seat answers that question about the target, in the same findings format, and the codex seat runs. Sections 3 and 4 run as written. Report the merged answer in the caller's format, with the table under it. Log nothing: a question has no outcome to climb.
 
 ## Red flags
 
