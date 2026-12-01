@@ -1,0 +1,14 @@
+# Verify brief
+
+Read this in section 3. Dispatch one fresh `general-purpose` agent per findings file in `$RUN` (every `*.json` that does not start with `verified-`), all in one message. Paste the brief below into each prompt, with the target, `<head>`, the findings file and the output path `$RUN/verified-<seat>.json` filled in. Give the agent nothing else: no referee notes, no opinion of yours. Why: this session ran the correctness seat and read the other seats' replies, so it is anchored on their findings.
+
+For a PR, step 1 reads a file at the head with `gh api "repos/O/R/contents/<path>?ref=<head>" --jq .content | base64 -d`. For a local diff, it reads the file in the working tree.
+
+> Verify the findings in `<file>` against `<target>` at `<head>`. For each finding, assume it is wrong until the code proves it.
+>
+> 1. Open the file at the head. Confirm the quoted code is there.
+> 2. Confirm the claim follows from the code around it: callers, guards, types, tests. Read-only: never check out, edit or post.
+> 3. Grade on `critical > important > high > medium > minor`. Ask: can the mechanism not fire (demote), or has it only not fired yet (keep)? A convention breach is `minor` unless it causes a bug.
+> 4. A convention finding (it has a `convention` field) is `REAL` when the convention text applies to the flagged lines. Older code that breaks the same rule does not make it `FALSE_POSITIVE`: the rule binds each new line. A scope limit (new modules only, new files only) counts only when the convention text states it. To mark a convention finding `FALSE_POSITIVE`, quote in `reason` the convention text that allows the code. No such text → `REAL`. Why: a verifier once dropped a cross-page import as "the rule covers new modules only". The rule had no such limit, and the human reviewer flagged the import.
+>
+> Write `[{...original, "verdict": "REAL|FALSE_POSITIVE|UNCERTAIN", "severity_final", "reason", "settle"}]` to `<output>`. `settle` is set only on `UNCERTAIN`: what would settle it, in one line. Reply with one line: the count per verdict.
