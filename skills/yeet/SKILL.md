@@ -1,16 +1,17 @@
 ---
 name: yeet
 description: Review, fix, validate and merge the current changes. Use when the user says "yeet", "/yeet", or "review and ship".
-compatibility: Requires the ponytail-review skill, a subagent tool, git, and GitHub CLI gh for PR operations. UI diffs also require the find-animation-opportunities, animate, and review-animations skills. React diffs use the react-taste skill, and UI diffs the break-ui skill, when installed. Runs the shush skill on comments when installed. Uses the harness's built-in review skill (code-review in Claude Code) when one exists.
+compatibility: Requires the arena and ponytail-review skills, a subagent tool, git, and GitHub CLI gh for PR operations. UI diffs also require the find-animation-opportunities, animate, and review-animations skills. React diffs use the react-taste skill, and UI diffs the break-ui skill, when installed. Runs the shush skill on comments when installed. Uses the harness's built-in review skill (code-review in Claude Code) when one exists.
 ---
 
 # Yeet
 
 ## Required dependency
 
-The default complexity reviewer is `ponytail-review`, installed separately.
-The workflow name does not depend on the reviewer. Before starting the workflow,
-load that skill and confirm a subagent tool is available. If either prerequisite
+The reviews run as an `arena` (from this repo). Its default complexity
+reviewer is `ponytail-review`, installed separately. The workflow name does not
+depend on the reviewer. Before starting the workflow, confirm that both skills
+and a subagent tool are available. If either prerequisite
 is missing, stop and report it. Do not edit, commit, push, or merge anything,
 and do not substitute an inline review.
 
@@ -21,7 +22,7 @@ it does, load all three. If any is missing, stop and report it the same way.
 
 The correctness reviewer is the harness's built-in review skill: `code-review`
 in Claude Code. Check the available skills for it before starting. Without one,
-step 2 delegates a correctness review subagent instead, and the final response
+the arena seats a correctness review subagent instead, and the final response
 says which reviewer ran.
 
 Own the review-to-ship workflow. Delegate the complexity review, apply the fixes
@@ -101,7 +102,7 @@ For both:
   that there is nothing to review.
 - If there is no change to review or publish and no open PR, report that and stop.
 
-## 2. Run both reviews
+## 2. Run the reviews
 
 **Comments.** Before the reviews, if `shush` is installed, run it yourself on
 the same scope. It edits only comments, so the reviews see the code without
@@ -109,51 +110,27 @@ them. Its RESHAPE lines go in the commit message and the PR body, not in the
 code, and count as follow-ups. If it is missing, continue, and say in the
 final response that it did not run.
 
-Run the two reviews in parallel. They look for different things, so neither
-one replaces the other.
+Then run `arena` (Skill) on the same scope, with skill `yeet` and no base. It
+seats the correctness, complexity, React, UI, motion, flake and other-model
+reviewers that apply to the diff, checks each finding with a fresh agent, and
+returns one table and the default score. Turn the complexity seat and, on UI
+diffs, the motion seat into required seats: the Required dependency section
+already checked them.
 
-**Correctness.** Invoke the harness's built-in review skill on the same target:
-in Claude Code, `code-review` with the PR number, or with no argument for the
-local diff. Never pass `--comment`, because it posts to the PR before you have
-triaged the findings. Never pass `--fix`, because step 3 applies fixes after
-triage. Without a built-in review skill, spawn a second read-only subagent with
-the same scope and an instruction to review correctness and security only.
+Scope rules for the seats, to give the arena with the target:
 
-**Complexity.** Spawn a read-only review subagent with a self-contained prompt. Include:
+- **React.** Only the code the diff adds or changes. An existing effect or
+  timeout that the diff only touches goes in the follow-ups, not in the fixes.
+- **Motion.** `find-animation-opportunities` covers elements the diff adds or
+  changes, and its proposals are findings. In step 3, build accepted proposals
+  yourself with the loaded `animate` instructions. Then run the arena's motion
+  seat again on the diff's motion (transitions, keyframes, springs, animation
+  libraries), including motion just added, before shipping.
 
-- The repository path, repository instructions, comparison base, and exact
-  scoped files or diff, including relevant untracked files.
-- The actual loaded `ponytail-review` instructions, or an accessible path with
-  an explicit instruction to read them. Naming the skill alone does not load it
-  into a fresh subagent's context.
-- An instruction to review over-engineering only and use that skill's finding
-  format. The subagent must not edit, commit, push, merge, or spawn more agents.
+Neither review's approval replaces tests or required reviews. Keep the
+repository's other review methods in place.
 
-Wait for both results before making edits. Neither review's approval replaces
-tests or required reviews. Keep the repository's other review methods in place.
-If the diff touches web or React Native UI files (components, styles,
-templates) and `ui-review` is available, run it as an extra review. Skip it and
-the motion chain below for game engines, canvas or shader rendering, and other
-non-DOM UI, where their rules misfire.
-
-**React.** If the diff touches React or React Native components or hooks and
-`react-taste` is available, run it as an extra review. Delegate it to a
-read-only subagent set up like the complexity reviewer. Scope it to the code
-the diff adds or changes. An existing effect or timeout that the diff only
-touches goes in the follow-ups, not in the fixes. If `react-taste` is missing,
-continue, and say in the final response that it did not run.
-
-**Motion.** On the same UI diffs, run `find-animation-opportunities`, then
-`animate`, then `review-animations`. Delegate the two reviews to read-only
-subagents set up like the complexity reviewer: same scope, the actual loaded
-skill instructions or a path to read them, and that skill's finding format.
-Scope `find-animation-opportunities` to elements the diff adds or changes, and
-treat its proposals as findings. In step 3, build accepted proposals yourself
-with the loaded `animate` instructions. Then run `review-animations` on the
-diff's motion (transitions, keyframes, springs, animation libraries), including
-motion just added, before shipping.
-
-**Break.** On the same UI diffs, if `break-ui` (from `emilkowalski/skill`, not
+**Break.** On UI diffs, if `break-ui` (from `emilkowalski/skill`, not
 the `break` skill) is installed, run it on each component the diff adds or
 changes that renders data: props, API responses, or user input. Skip components
 that show only fixed copy. Run it yourself, not in a subagent, because it builds
@@ -164,9 +141,8 @@ rows are findings and count toward the default score. Its Fragile rows and its
 `break-ui` is missing, continue, and say in the final response that it did not
 run.
 
-Resolve blocking findings from every review before shipping. When the two
-reviews conflict, such as a deletion that would remove a guard the correctness
-review asked for, correctness wins.
+Resolve blocking findings from every review before shipping. The arena settles
+conflicts between seats: correctness wins over complexity.
 
 ## 3. Fix and verify
 
@@ -201,11 +177,14 @@ Do not delete tests to satisfy the complexity review. Report unavailable checks;
 do not claim they passed. Stop shipping if validation fails or cannot establish
 that the changes work.
 
-After edits, rerun each review that had actionable findings on the updated full
-scoped diff, and include the disposition of earlier findings. Each round
-recounts the default score. If a round's score is not lower than the previous
-round's, the fixes are making new findings as fast as they close old ones: stop
-with the remaining findings. Allow at most three review rounds total. Ship only
+After edits, run the next arena round on the updated full scoped diff, with
+no base (the fixes are not committed yet), and include the disposition of
+earlier findings. Each round recounts the default score. If a round's score is
+not lower than the previous round's (an arena plateau), the fixes are making new
+findings as fast as they close old ones: stop with the remaining findings. Allow
+at most three review rounds total. Log each row of each round with the arena
+log line: `fixed`, or `pushed-back` with its written reason for a declined
+finding. Ship only
 when no actionable findings remain. If a disagreement remains unresolved, stop
 with the remaining findings.
 
