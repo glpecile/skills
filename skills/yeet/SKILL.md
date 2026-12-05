@@ -247,8 +247,10 @@ only for an explicitly requested method. Respect merge queues. Auto-merge or que
 is pending, not a completed merge. Confirm the PR's actual merged state before
 reporting success. Do not delete branches unless asked.
 
-After the merge succeeds, clean up the checkout you worked in. If the
-repository has no `main`, use its default branch. Preserve unrelated local work;
+## 6. Clean up
+
+After the merge succeeds, clean up the checkout you worked in and the
+scratchpad. If the repository has no `main`, use its default branch. Preserve unrelated local work;
 do not stash, reset, clean, or discard changes to make the cleanup succeed. If a
 step is unsafe, report that the PR merged but local cleanup is blocked.
 
@@ -267,6 +269,12 @@ step is unsafe, report that the PR merged but local cleanup is blocked.
   `git worktree add` can restore the worktree. Then, if the main checkout is
   on `main` and clean, run `git pull --ff-only` there.
 - Never remove a worktree that this run did not work in.
+- Delete this run's scratchpad files: the `arena-yeet-*` run folders and the
+  file copies from the climb steps. Keep `climb.tsv`, because the final
+  response gives its path.
+
+When yeet stops before the merge, skip this step and keep everything, so the
+user can pick up where it stopped.
 
 ## Final response
 
