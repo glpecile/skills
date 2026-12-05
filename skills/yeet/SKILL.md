@@ -40,15 +40,13 @@ new session keeps this session's context and quota out of the review.
 1. Do the task until you would report it done, with its proof. Commit only if
    the task asked for it.
 2. Pick the runner from `codex` (GPT), `agy` (Gemini) and `claude` (Claude).
-   Run the quota check in the arena skill's `references/quota.md` on `codex`
-   and `agy`, except the one of this session's family, because that family
-   wrote the code. Then:
-   - One or more checked runners pass → take the one with the most left. A
-     runner with no number ranks below one with a number.
-   - None pass, and this session is not Claude → `claude`. Its quota cannot
-     be read, so it is the fallback.
-   - None pass, and this session is Claude → `claude` anyway. Tell the user
-     that the same family reviews its own code.
+   Remove the runner of this session's family, because that family wrote the
+   code. Run the quota check in the arena skill's `references/quota.md` on the
+   others. `claude` has no quota command, so it passes with no number. Then:
+   - One or more runners pass → take the one with the most left. A runner
+     with no number ranks below one with a number.
+   - None pass → take the runner of this session's family, the one that
+     wrote the code. Tell the user that the same family reviews its own code.
 3. Write the brief. The new session has none of your context. Give the repo
    path, the branch, the shipping scope (files and untracked files), the
    user's request in their words, what changed and why, the proof you have,
