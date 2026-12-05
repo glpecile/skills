@@ -46,21 +46,32 @@ For each group, propose one line to the user. When rejected wins, propose a sect
 | ui | the diff changes web or React Native UI (components, styles, templates), and `ui-review` is installed | Subagent. Skip ui and motion for game engines, canvas, shaders and other non-DOM UI, where their rules misfire. |
 | motion | the same UI diffs, and `find-animation-opportunities` and `review-animations` are installed | Two subagents: one per skill. Each proposal is a `minor` finding. |
 | flake | the diff adds or changes a test file (`*.test.*`, `*.spec.*`, `__tests__/`, `test_*.py`, `*_test.go`, `*Test.kt`, `*Tests.swift`) | Subagent with [`references/flake-brief.md`](references/flake-brief.md). |
-| codex | the change is wide, or there is a question, and `codex login status` says logged in | Bash with `run_in_background: true`, below. |
+| codex | the change is wide, or there is a question, `codex login status` says logged in, and the quota check passes | Bash with `run_in_background: true`, below. |
+| agy | the same as codex, with `agy` installed in place of the login | Bash with `run_in_background: true`, below. |
 
 A seat whose skill is missing is skipped. Say so in one line in the result. A caller that needs a seat checks for it before it runs the arena.
 
 **Subagent seats.** Give each one a self-contained prompt: the repo path, the target and its diff command, the scoped files, the path of that skill's `SKILL.md` with an order to read it whole, the question when there is one, and its output file. Naming a skill does not load it into a fresh agent. Each seat is read-only: it never edits, commits, posts or spawns agents. It replies with one line: `<seat>: N findings`.
 
-**Codex.** Different models find different real bugs. For a PR, check the head out first: `git fetch origin +pull/<n>/head:arena-<n> && git worktree add "$RUN/wt" arena-<n>`, and use `--base origin/<baseRefName>`. A local diff of work not committed yet uses `--uncommitted`.
+**Other models.** Different models find different real bugs. The codex seat runs GPT and the agy seat runs Gemini. Prefer the family that is not this session's: in a Codex session agy comes first, and in an Antigravity session codex comes first. Run the session's own family only when the other one is skipped, and say so in one line. Why: the subagent seats already run that family, but a fresh run of it still beats no outside seat. Before you start either one, run the quota check in [`references/quota.md`](references/quota.md).
+
+**Codex.** For a PR, check the head out first: `git fetch origin +pull/<n>/head:arena-<n> && git worktree add "$RUN/wt" arena-<n>`, and use `--base origin/<baseRefName>`. A local diff of work not committed yet uses `--uncommitted`.
 
 ```sh
 cd <repo or $RUN/wt> && codex exec review <--base <base> | --uncommitted> --ephemeral -o "$RUN/codex.md" "<the question, or: report correctness bugs only>. For each finding give file, line, the quoted code and why it breaks."
 ```
 
-With a question and no diff, use `codex exec -s read-only -C <repo> --ephemeral -o "$RUN/codex.md" "<question>"`. Turn its answer into `$RUN/codex.json` yourself, quote by quote. Then remove `$RUN/wt` and the `arena-<n>` branch.
+With a question and no diff, use `codex exec -s read-only -C <repo> --ephemeral -o "$RUN/codex.md" "<question>"`. Turn its answer into `$RUN/codex.json` yourself, quote by quote.
 
-**Dispatch.** Send every subagent seat in one message with `run_in_background: true`, and start the codex command. Then run the in-session seats here while they work: correctness, and each caller seat that must run in session. Why: a subagent has no `Agent` tool, so a review skill that dispatches its own agents falls back to one inline pass in a subagent, with no warning.
+**Agy.** It has no review command, so the prompt names the diff. Use the same checkout as codex, with `git diff origin/<baseRefName>...HEAD` for a PR or `git diff HEAD` plus the untracked files for a local diff. Do not use `--mode plan`: it writes a plan and waits for an approval.
+
+```sh
+cd <repo or $RUN/wt> && agy --sandbox --model <Gemini model from quota.md> -p "Read-only review. Do not edit any file. Diff: <diff command>. <the question, or: report correctness bugs only>. For each finding give file, line, the quoted code and why it breaks." > "$RUN/agy.md"
+```
+
+Turn its answer into `$RUN/agy.json` the same way. When both are done, remove `$RUN/wt` and the `arena-<n>` branch.
+
+**Dispatch.** Send every subagent seat in one message with `run_in_background: true`, and start the codex and agy commands. Then run the in-session seats here while they work: correctness, and each caller seat that must run in session. Why: a subagent has no `Agent` tool, so a review skill that dispatches its own agents falls back to one inline pass in a subagent, with no warning.
 
 ## 3. Check every finding
 
@@ -120,7 +131,7 @@ jq -nc --arg skill <skill> --arg repo O/R --argjson pr <n or null> --arg branch 
 
 ## Question mode
 
-With a question (blast-radius step 6, for example), every seat answers that question about the target, in the same findings format, and the codex seat runs. Sections 3 and 4 run as written. Report the merged answer in the caller's format, with the table under it. Log nothing: a question has no outcome to climb.
+With a question (blast-radius step 6, for example), every seat answers that question about the target, in the same findings format, and the codex and agy seats run when their quota check passes. Sections 3 and 4 run as written. Report the merged answer in the caller's format, with the table under it. Log nothing: a question has no outcome to climb.
 
 ## Red flags
 
