@@ -288,6 +288,11 @@ scratchpad. If the repository has no `main`, use its default branch. Preserve un
 do not stash, reset, clean, or discard changes to make the cleanup succeed. If a
 step is unsafe, report that the PR merged but local cleanup is blocked.
 
+- Stop every background process this run started to verify the changes, such
+  as dev servers, watchers, and test runners. Stop them first, because a
+  running server can hold files in the worktree. In Claude Code, stop each
+  background Bash task with `TaskStop`. Otherwise, kill the PIDs you recorded.
+  Never stop a process that this run did not start.
 - **Main checkout** (`git rev-parse --git-dir` equals
   `git rev-parse --git-common-dir`): return to `main` and run
   `git pull --ff-only`.
@@ -307,8 +312,8 @@ step is unsafe, report that the PR merged but local cleanup is blocked.
   file copies from the climb steps. Keep `climb.tsv`, because the final
   response gives its path.
 
-When yeet stops before the merge, skip this step and keep everything, so the
-user can pick up where it stopped.
+When yeet stops before the merge, only stop the background processes. Keep
+everything else, so the user can pick up where it stopped.
 
 ## Final response
 
