@@ -1,7 +1,7 @@
 ---
 name: yeet
-description: Review, fix, validate and merge the current changes. Use when the user says "yeet", "/yeet", or "review and ship".
-compatibility: Requires the arena and ponytail-review skills, a subagent tool, git, and GitHub CLI gh for PR operations. UI diffs also require the find-animation-opportunities, animate, and review-animations skills. React diffs use the react-taste skill, and UI diffs the break-ui skill, when installed. Runs the shush skill on comments when installed. Uses the harness's built-in review skill (code-review in Claude Code) when one exists.
+description: Review, fix, validate and merge the current changes. Use when the user says "yeet", "/yeet", or "review and ship", or "yeet send" to hand the yeet to another model when the task is done.
+compatibility: Requires the arena and ponytail-review skills, a subagent tool, git, and GitHub CLI gh for PR operations. UI diffs also require the find-animation-opportunities, animate, and review-animations skills. React diffs use the react-taste skill, and UI diffs the break-ui skill, when installed. Runs the shush skill on comments when installed. yeet send needs the codex, agy or claude CLI. Uses the harness's built-in review skill (code-review in Claude Code) when one exists.
 ---
 
 # Yeet
@@ -29,6 +29,40 @@ Own the review-to-ship workflow. Delegate the complexity review, apply the fixes
 yourself, and verify before publishing. Invoking this skill authorizes scoped
 commits, pushes, PR creation, and merging. It does not authorize unrelated
 changes or bypassing repository protections.
+
+## yeet send
+
+"yeet send", said with the task or later, means: finish the task, then hand
+the yeet to a new session on another model family. Do not run the yeet here.
+Why: the model that wrote the code reviews it with the same blind spots, and a
+new session keeps this session's context and quota out of the review.
+
+1. Do the task until you would report it done, with its proof. Commit only if
+   the task asked for it.
+2. Pick the runner from `codex` (GPT), `agy` (Gemini) and `claude` (Claude).
+   Remove the family of this session: it wrote the code. Run the quota check
+   in the arena skill's `references/quota.md` on the others, and take the one
+   with the most left. Claude's quota cannot be read, so take it only when no
+   checked runner passes. When only this session's family remains, use it, and
+   tell the user that the same family reviews its own code.
+3. Write the brief. The new session has none of your context. Give the repo
+   path, the branch, the shipping scope (files and untracked files), the
+   user's request in their words, what changed and why, the proof you have,
+   and what yeet must not touch. End it with "Run yeet on this scope."
+4. Start it from the repo with Bash `run_in_background: true`, writing to
+   `OUT=<scratchpad>/yeet-send.md`:
+   - codex: `codex exec -s danger-full-access -C <repo> -o "$OUT" "<brief>"`
+   - agy: `agy --dangerously-skip-permissions --model <Gemini model from quota.md> -p "<brief> The skills are not installed for agy: read <skills dir>/yeet/SKILL.md and follow it. When it names another skill, read <skills dir>/<name>/SKILL.md." > "$OUT"`,
+     where `<skills dir>` is the folder that holds this skill's folder.
+   - claude: `claude -p --permission-mode bypassPermissions "<brief>" > "$OUT"`
+
+   Each runner gets full permissions because yeet commits, pushes and merges,
+   and a headless session has nobody to approve a prompt. "yeet send" is the
+   user's yes to that, the same as "yeet".
+5. Report the task's result, the runner, why you picked it (with the quota
+   numbers), and `$OUT`. Do not edit the scoped files while it runs. When it
+   ends, give its final response: the score, the PR link, and the merge status
+   or blocker. A missing PR or merge in `$OUT` is a blocker, not a success.
 
 ## Score
 
