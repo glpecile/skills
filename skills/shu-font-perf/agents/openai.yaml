@@ -1,0 +1,3 @@
+interface:
+  display_name: "Shu Font Perf"
+  short_description: "Shrink web fonts and prove with pixel diffs that nothing moved"
