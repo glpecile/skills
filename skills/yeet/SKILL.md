@@ -33,20 +33,29 @@ changes or bypassing repository protections.
 ## yeet send
 
 "yeet send", said with the task or later, means: finish the task, then hand
-the yeet to a new session on another model family. Do not run the yeet here.
+the yeet to a new session, on another model family unless the user names the
+runner. Do not run the yeet here.
 Why: the model that wrote the code reviews it with the same blind spots, and a
 new session keeps this session's context and quota out of the review.
 
 1. Do the task until you would report it done, with its proof. Commit only if
    the task asked for it.
 2. Pick the runner from `codex` (GPT), `agy` (Gemini) and `claude` (Claude).
-   Remove the runner of this session's family, because that family wrote the
-   code. Run the quota check in the arena skill's `references/quota.md` on the
-   others. `claude` has no quota command, so it passes with no number. Then:
-   - One or more runners pass → take the one with the most left. A runner
-     with no number ranks below one with a number.
-   - None pass → take the runner of this session's family, the one that
-     wrote the code. Tell the user that the same family reviews its own code.
+   Take the first branch that holds:
+   - The user named a runner or model → take it, even when it is this
+     session's family. This overrides every branch below: no quota check, no
+     question, no swap. If it fails, report that as the blocker. If your
+     earlier send of the same scope still runs, stop it, because two runs would
+     push the same branch. Do not inspect what it left: the new run does that
+     in step 1 of yeet.
+   - The user named none → remove the runner of this session's family, because
+     that family wrote the code. Run the quota check in the arena skill's
+     `references/quota.md` on the others. `claude` has no quota command, so it
+     passes with no number. Then:
+     - One or more runners pass → take the one with the most left. A runner
+       with no number ranks below one with a number.
+     - None pass → take the runner of this session's family. Tell the user
+       that the same family reviews its own code.
 3. Write the brief. The new session has none of your context. Give the repo
    path, the branch, the shipping scope (files and untracked files), the
    user's request in their words, what changed and why, the proof you have,
@@ -61,8 +70,8 @@ new session keeps this session's context and quota out of the review.
    Each runner gets full permissions because yeet commits, pushes and merges,
    and a headless session has nobody to approve a prompt. "yeet send" is the
    user's yes to that, the same as "yeet".
-5. Report the task's result, the runner, why you picked it (with the quota
-   numbers), and `$OUT`. Do not edit the scoped files while it runs. When it
+5. Report the task's result, the runner, why you picked it (the user's words or
+   the quota numbers), and `$OUT`. Do not edit the scoped files while it runs. When it
    ends, give its final response: the score, the PR link, and the merge status
    or blocker. A missing PR or merge in `$OUT` is a blocker, not a success.
 
