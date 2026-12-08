@@ -49,7 +49,7 @@ For each group, propose one line to the user. When rejected wins, propose a sect
 | codex | the change is wide, or there is a question, `codex login status` says logged in, and the quota check passes | Bash with `run_in_background: true`, below. |
 | agy | the same as codex, with `agy` installed in place of the login | Bash with `run_in_background: true`, below. |
 
-A seat whose skill is missing is skipped. Say so in one line in the result. A caller that needs a seat checks for it before it runs the arena.
+A seat whose skill is missing is skipped, and the arena goes on without it. Section 5 reports it.
 
 **Subagent seats.** Give each one a self-contained prompt: the repo path, the target and its diff command, the scoped files, the path of that skill's `SKILL.md` with an order to read it whole, the question when there is one, and its output file. Naming a skill does not load it into a fresh agent. Each seat is read-only: it never edits, commits, posts or spawns agents. It replies with one line: `<seat>: N findings`.
 
@@ -75,7 +75,7 @@ Turn its answer into `$RUN/agy.json` the same way. When both are done, remove `$
 
 ## 3. Check every finding
 
-Wait for every seat. A seat that wrote no file after its agent stopped is a dropout: say so in the result. Then dispatch the fresh verifiers of [`references/verify-brief.md`](references/verify-brief.md). Keep only `REAL` findings, at `severity_final`. `FALSE_POSITIVE` → `dropped: <reason>`. `UNCERTAIN` → `dropped: uncertain, <settle>`. Why: this session ran the correctness seat, so it is anchored on its findings. A fresh agent reads the code with no stake in them.
+Wait for every seat. A seat that wrote no file after its agent stopped is a dropout. Then dispatch the fresh verifiers of [`references/verify-brief.md`](references/verify-brief.md). Keep only `REAL` findings, at `severity_final`. `FALSE_POSITIVE` → `dropped: <reason>`. `UNCERTAIN` → `dropped: uncertain, <settle>`. Why: this session ran the correctness seat, so it is anchored on its findings. A fresh agent reads the code with no stake in them.
 
 Flake findings: accept a run count only with the failure output. A flake seen in 1 to 4 of 5 runs is `high`. A test that fails 5 of 5 is broken, not flaky: `important`. A static pattern with no failed run is `minor`, and only when the quoted line shows it.
 
@@ -105,7 +105,18 @@ The score of a round is the number of `REAL` rows after section 4, plus the fail
 
 A round climbs only when its score is lower than the round before. A round that is not lower is a plateau: the fixes add findings as fast as they close them. The caller sets what a plateau and the round cap do (stop, ask the user or revert). Arena reports, the caller decides.
 
-End in chat with one line (`arena <skill> round <r>: score <s>`, the last score when the caller gave it, and the seats that were skipped or dropped out), then this table, in English. Kept rows first, by tier, then dropped rows:
+End in chat with one line (`arena <skill> round <r>: score <s>`, and the last score when the caller gave it), then the seats, then the table, in English.
+
+The seats are two lines, on every round, even with no findings. Each seat of section 2 and each caller seat is on exactly one of them. `Ran` gives the skill the seat loaded, or the model or brief when it loads none. `Skipped` gives the reason, dropouts included:
+
+```
+Ran: correctness (code-review), complexity (ponytail-review), codex (<model>)
+Skipped: react (no React in the diff), ui and motion (no UI in the diff), flake (no tests changed), agy (under 10% quota)
+```
+
+Why: a clean score from two seats is weaker than one from six, and only this shows which one it is.
+
+In the table, kept rows come first, by tier, then dropped rows:
 
 | # | Tier | Where | Source | Finding | Result |
 |---|---|---|---|---|---|
