@@ -1,31 +1,23 @@
 ---
 name: yeet
 description: Review, fix, validate and merge the current changes. Use when the user says "yeet", "/yeet", or "review and ship", or "yeet send" to hand the yeet to another model when the task is done.
-compatibility: Requires the arena and ponytail-review skills, a subagent tool, git, and GitHub CLI gh for PR operations. UI diffs also require the find-animation-opportunities, animate, and review-animations skills. React diffs use the react-taste skill, and UI diffs the break-ui skill, when installed. Runs the shush skill on comments when installed. yeet send needs the codex, agy or claude CLI. Uses the harness's built-in review skill (code-review in Claude Code) when one exists.
+compatibility: Requires the arena skill, a subagent tool, git, and GitHub CLI gh for PR operations. Uses the ponytail-review and shush skills, react-taste on React diffs, and find-animation-opportunities, animate, review-animations and break-ui on UI diffs, when installed. yeet send needs the codex, agy or claude CLI. Uses the harness's built-in review skill (code-review in Claude Code) when one exists.
 ---
 
 # Yeet
 
-## Required dependency
+## Dependencies
 
-The reviews run as an `arena` (from this repo). Its default complexity
-reviewer is `ponytail-review`, installed separately. The workflow name does not
-depend on the reviewer. Before starting the workflow, confirm that both skills
-and a subagent tool are available. If either prerequisite
-is missing, stop and report it. Do not edit, commit, push, or merge anything,
-and do not substitute an inline review.
+**Required:** the `arena` skill (from this repo) and a subagent tool. Confirm
+both before starting. If either is missing, stop and report it. Do not edit,
+commit, push, or merge anything, and do not substitute an inline review.
 
-The motion reviewers are `find-animation-opportunities`, `animate`, and
-`review-animations`, installed separately from `emilkowalski/skill`. They are
-required only when the diff touches web or React Native UI. Once step 1 shows
-it does, load all three. If any is missing, stop and report it the same way.
+**Optional:** every other skill this workflow or the arena names, such as
+`ponytail-review`, `review-animations` or `break-ui`. They are installed
+separately. When one is missing, continue without it and name it in the final
+response. A missing optional skill is never a blocker.
 
-The correctness reviewer is the harness's built-in review skill: `code-review`
-in Claude Code. Check the available skills for it before starting. Without one,
-the arena seats a correctness review subagent instead, and the final response
-says which reviewer ran.
-
-Own the review-to-ship workflow. Delegate the complexity review, apply the fixes
+Own the review-to-ship workflow. Delegate the reviews, apply the fixes
 yourself, and verify before publishing. Invoking this skill authorizes scoped
 commits, pushes, PR creation, and merging. It does not authorize unrelated
 changes or bypassing repository protections.
@@ -152,15 +144,12 @@ For both:
 **Comments.** Before the reviews, if `shush` is installed, run it yourself on
 the same scope. It edits only comments, so the reviews see the code without
 them. Its RESHAPE lines go in the commit message and the PR body, not in the
-code, and count as follow-ups. If it is missing, continue, and say in the
-final response that it did not run.
+code, and count as follow-ups.
 
 Then run `arena` (Skill) on the same scope, with skill `yeet` and no base. It
 seats the correctness, complexity, React, UI, motion, flake and other-model
 reviewers that apply to the diff, checks each finding with a fresh agent, and
-returns one table and the default score. Turn the complexity seat and, on UI
-diffs, the motion seat into required seats: the Required dependency section
-already checked them.
+returns the seats, one table and the default score.
 
 Scope rules for the seats, to give the arena with the target:
 
@@ -168,9 +157,10 @@ Scope rules for the seats, to give the arena with the target:
   timeout that the diff only touches goes in the follow-ups, not in the fixes.
 - **Motion.** `find-animation-opportunities` covers elements the diff adds or
   changes, and its proposals are findings. In step 3, build accepted proposals
-  yourself with the loaded `animate` instructions. Then run the arena's motion
-  seat again on the diff's motion (transitions, keyframes, springs, animation
-  libraries), including motion just added, before shipping.
+  yourself with the `animate` skill, or list them as follow-ups when it is
+  missing. Then, if the motion seat ran, run it again on the diff's motion
+  (transitions, keyframes, springs, animation libraries), including motion
+  just added, before shipping.
 
 Neither review's approval replaces tests or required reviews. Keep the
 repository's other review methods in place.
@@ -182,9 +172,7 @@ that show only fixed copy. Run it yourself, not in a subagent, because it builds
 a worst-case fixture and needs the running app. Stop at its report. Do not use
 its `+ fix` mode, because step 3 applies fixes after triage. Its Broken and Ugly
 rows are findings and count toward the default score. Its Fragile rows and its
-"Decisions for you" go in the follow-ups, with its recommendation. If
-`break-ui` is missing, continue, and say in the final response that it did not
-run.
+"Decisions for you" go in the follow-ups, with its recommendation.
 
 Resolve blocking findings from every review before shipping. The arena settles
 conflicts between seats: correctness wins over complexity.
@@ -328,7 +316,8 @@ everything else, so the user can pick up where it stopped.
 
 ## Final response
 
-Report the score from baseline to final, which reviewers ran, the fixes, the proof for each change, declined
+Report the score from baseline to final, the arena's `Ran` and `Skipped` lines
+(with `shush` and, on UI diffs, `break-ui` and `animate` added), the fixes, the proof for each change, declined
 findings as follow-ups, validation results, commit and push status, whether you approved, and PR merge status
 or blocker. For a named score, also give the target, the percent change, the
 attempts kept and reverted, the `climb.tsv` path, and the next idea you would
