@@ -55,8 +55,18 @@ new session keeps this session's context and quota out of the review.
 4. Start it from the repo with Bash `run_in_background: true`, writing to
    `OUT=<scratchpad>/yeet-send.md`:
    - codex: `codex exec -s danger-full-access -C <repo> -o "$OUT" "<brief>"`
-   - agy: `agy --dangerously-skip-permissions --model <Gemini model from quota.md> -p "<brief> The skills are not installed for agy: read <skills dir>/yeet/SKILL.md and follow it. When it names another skill, read <skills dir>/<name>/SKILL.md." > "$OUT"`,
-     where `<skills dir>` is the folder that holds this skill's folder.
+   - agy: `agy --log-file "$LOG" --dangerously-skip-permissions --model <Gemini model from quota.md> -p "<brief> The skills are not installed for agy: read <skills dir>/yeet/SKILL.md and follow it. When it names another skill, read <skills dir>/<name>/SKILL.md." > "$OUT" & p=$!`,
+     where `<skills dir>` is the folder that holds this skill's folder and
+     `LOG=<scratchpad>/yeet-send-agy.log`. In the same Bash command, watch the
+     log, because an agy whose subagents hit the quota waits for them forever:
+
+     ```sh
+     while kill -0 $p 2>/dev/null; do
+       sleep 15
+       grep -qs 'Individual quota reached' "$LOG" && kill $p 2>/dev/null && echo "STOPPED: quota"
+     done
+     wait $p
+     ```
    - claude: `claude -p --permission-mode bypassPermissions "<brief>" > "$OUT"`
 
    Each runner gets full permissions because yeet commits, pushes and merges,
@@ -66,6 +76,13 @@ new session keeps this session's context and quota out of the review.
    the quota numbers), and `$OUT`. Do not edit the scoped files while it runs. When it
    ends, give its final response: the score, the PR link, and the merge status
    or blocker. A missing PR or merge in `$OUT` is a blocker, not a success.
+6. If the run ended because its quota ran out (`STOPPED: quota`, or a usage
+   limit error), hand over at once:
+   - The user named the runner → report the blocker, as in step 2.
+   - Otherwise → repeat steps 2 to 5 without the runners that ran out, with a
+     new `$OUT`. Add to the brief: the path of the old `$OUT`, and that its run
+     stopped partway, so its fixes can be uncommitted, committed or already in
+     a PR. Tell the user about the swap in one line.
 
 ## Score
 
