@@ -1,7 +1,7 @@
 ---
 name: figma-self-review
 description: Check built UI against its Figma frame and fix the differences. Use when the user asks if a build matches Figma, or after building UI from a Figma design. Not for building from a design (build-design) or for adding screenshots to a PR (before-and-after).
-compatibility: Requires the Figma MCP server, a running local build, and agent-browser 0.38+ (diff screenshot) or another headless browser with ImageMagick 7 for diffing.
+compatibility: Requires the Figma MCP server, a running local build, ImageMagick 7, and agent-browser 0.38+ (diff screenshot) or another headless browser.
 ---
 
 # Figma self-review
@@ -19,6 +19,16 @@ For each frame in scope, record:
 - **Build.** The local URL, the route state that shows this frame, and a CSS selector for the component root, which is the element that corresponds to the frame.
 
 Frames of one piece at different widths are breakpoints, so pin each width separately.
+
+### The cache
+
+Each frame keeps what you read from Figma in `captures/figma/`, so a later round or a later session reads a file and not the MCP:
+
+- `<frame>.png`: the export (step 2).
+- `<frame>.spec.json`: the structure from `get_metadata` (step 3).
+- `<frame>.values.json`: every design value you read with `get_design_context`, as `{ "<node id>": { "<property>": "<value>" } }`. Add to it each time you read a node.
+
+When `captures/figma/<frame>.png` already exists, the cache is a candidate. Export the frame again to `captures/figma/<frame>.new.png` and run `magick compare -metric AE captures/figma/<frame>.png captures/figma/<frame>.new.png null:`. A count of `0` means the frame is unchanged: delete the new file and use the cache. Any other count means the frame changed: delete `captures/figma/<frame>.*` and start from step 2.
 
 ## 2. Capture both at the same scale
 
@@ -52,17 +62,34 @@ If agent-browser cannot start, use any headless browser that can set an exact vi
 A pixel diff shows where the images differ. It never tells you that a column is missing. Check structure first, because a wrong harness or a wrong count turns every later finding into noise.
 
 1. **Verify the harness.** Read the built text's computed `font-size` and `letter-spacing` with `getComputedStyle` and compare them with the design's text values. A harness that renders at 14px while the app renders at 16px produces findings the real screen does not have. Fix the harness before going on.
-2. **Count.** From `get_metadata`, count the frame's table columns, cells, list items and slots, and compare each count with the built DOM. In a test run, Figma had 6 table columns and the build had 5, and the pixel diff never pointed at it. A count mismatch is a finding. Fix it before the first diff.
-3. **Widths and offsets.** For each child of the root, compare its width and x from `get_metadata` with `getBoundingClientRect` on the built element, measured from the root's left edge. For tables and grids, read the header-cell widths from `get_metadata` and compare them with `getBoundingClientRect` on the built `th` elements.
-4. **Truncation.** A cell whose text ends in an ellipsis has `scrollWidth` equal to `clientWidth`, so an overflow check on the cell misses it. For each text node in a fixed-width column, clone the leaf element, append the clone hidden and unconstrained (`position:absolute; visibility:hidden; width:auto; max-width:none; white-space:nowrap`), and read its width. Compare that natural width with the content width available in the cell, which is the cell width minus its horizontal padding. Do the same for pills and buttons that cannot wrap. A natural width larger than the available width is a truncation finding.
+2. **Write the spec.** From `get_metadata`, write `captures/figma/<frame>.spec.json`. Skip this when the cache already has it.
 
-Write these findings in the same form as step 4: a property, a design value, and a built value.
+   ```json
+   { "root": "<root selector>", "width": 918, "children": [
+     { "name": "table header", "selector": "thead th", "count": 6 },
+     { "name": "column Name", "selector": "thead th:nth-child(1)", "x": 0, "width": 240 },
+     { "name": "rows", "selector": "tbody tr", "count": 8 },
+     { "name": "Name cells", "selector": "tbody td:nth-child(1)", "truncate": true }
+   ] }
+   ```
+
+   Selectors are searched under the root. `x` is measured from the root's left edge, in Figma units. `count`, `x`, `width` and `truncate` are each optional, and `x` and `width` are compared on the first match only, so give each column its own entry. Count every table column, cell, list item and slot: in a test run, Figma had 6 table columns and the build had 5, and the pixel diff never pointed at it. Set `truncate` on every fixed-width column, pill and button that cannot wrap.
+3. **Run the check.**
+
+   ```bash
+   { printf '('; cat <skill-dir>/scripts/structure-check.js; printf ')('; cat captures/figma/<frame>.spec.json; printf ')'; } \
+     | agent-browser eval --stdin
+   ```
+
+   It prints only the mismatches, as `{ element, property, design, built }`, with `property` one of `count`, `missing`, `x`, `width` or `truncation`. An empty list means no structure finding. Widths and offsets within 1px are left out. The truncation check measures each text element's natural width with a hidden clone and compares it with the content width of its cell, because an ellipsis cell has `scrollWidth` equal to `clientWidth`. Without agent-browser, pass the same expression to your browser's evaluate call.
+
+Each mismatch is a finding in the same form as step 4: a property, a design value, and a built value. Fix count and missing findings before the first diff.
 
 ## 4. Diff, then locate
 
 ```bash
 agent-browser diff screenshot --baseline captures/figma/<frame>.png \
-  -s '<selector>' -o captures/diff/<frame>.png -t 0.1
+  -s '<selector>' -o captures/diff/<frame>.png -t 0.1 --json
 ```
 
 Keep the threshold at 0.1 or above. Figma and Chromium antialias text differently, so a threshold of 0 marks every glyph.
@@ -71,15 +98,27 @@ Without agent-browser, ImageMagick gives the same diff. `-fuzz 10%` is the equiv
 
 ```bash
 magick compare -metric AE -fuzz 10% captures/figma/<frame>.png captures/build/<frame>.png captures/diff/<frame>.png
-magick captures/figma/<frame>.png captures/build/<frame>.png captures/diff/<frame>.png +append captures/diff/<frame>-triptych.png
 ```
 
-Read the triptych instead of the three files one at a time, so the same region lines up across all three.
+**The pixel count is the gate.** When `differentPixels` is `0` (or `magick compare` prints `0`), the frame has no pixel findings: skip the images and go to step 6. Otherwise, list the hot regions as boxes and crop a triptych of each one. Read the crops, never the full images: a crop costs a fraction of the tokens and lines up the same region across Figma, build and diff.
+
+```bash
+f=<frame>; cd captures; rm -f diff/$f-r*.png
+magick compare -fuzz 10% figma/$f.png build/$f.png -compose src -highlight-color white -lowlight-color black diff/$f-mask.png
+magick diff/$f-mask.png -morphology dilate square:8 \
+  -define connected-components:verbose=true -define connected-components:exclude-header=true \
+  -define connected-components:area-threshold=16 -connected-components 8 null: \
+  | awk '/gray\(255\)/ {split($2, d, /[x+]/); print d[1] * d[2], $2}' | sort -nr | while read area box; do
+    n=$((n + 1)); echo "r$n $box"; magick figma/$f.png build/$f.png diff/$f-mask.png -crop "$box" +repage +append diff/$f-r$n.png
+  done
+```
+
+Each line it prints is a region id and its box (`WxH+X+Y`, in capture pixels), largest first. A region that covers most of the frame is a size or offset finding, so see "One offset hides everything after it" below.
 
 The diff is a locator, not a verdict. Never adjust a value to make the pixels go away. Each hot region becomes a finding through these steps:
 
-1. Look at the three images together: Figma, build, and diff. Name the element under the region.
-2. Find that layer's node id in `get_metadata`, then read its exact values with `get_design_context` on that node. For text, the response carries both the text style token (for example `Global-S`, letterSpacing 0.2px) and the layer's raw values (tracking 0.032px). Note both when they differ, because step 5 classifies the difference.
+1. Read the region's crop, `captures/diff/<frame>-r<n>.png`: Figma, build and mask, side by side. Name the element under the region.
+2. Find that layer's node id in `<frame>.spec.json` or `get_metadata`. Look the node up in `<frame>.values.json` first. When it is not there, read its exact values with `get_design_context` on that node and add them to the file. For text, the response carries both the text style token (for example `Global-S`, letterSpacing 0.2px) and the layer's raw values (tracking 0.032px). Note both when they differ, because step 5 classifies the difference.
 3. Read the built element's values with `agent-browser eval`. Use `getComputedStyle` for color, font, radius, and padding. Use `getBoundingClientRect` on neighbors for gaps and offsets.
 4. Write the finding as a property, a design value, and a built value, such as "Card gap: design 16px, built 12px". A note like "the bottom looks off" is not a finding, so go back to step 2.
 
@@ -136,9 +175,10 @@ To put the comparison on the PR, pass the pair to `before-and-after`: `--before 
 | You notice | Fix |
 | --- | --- |
 | A diff run on images with different dimensions | Fix the size first (step 2) |
-| A diff run before counting columns, cells and slots against `get_metadata` | Do step 3 first |
+| A diff run before `structure-check.js` | Do step 3 first |
 | A harness font size or letter-spacing that differs from the app | Fix the harness, then capture again |
-| An overflow check on the cell as the only truncation check | Measure the natural width with a hidden clone (step 3) |
+| A full Figma, build or diff image read to find regions | Read the region crops (step 4) |
+| A `get_design_context` call on a node already in `<frame>.values.json` | Read the cache |
 | A design-system width overridden locally to line up the frame | Revert it, mark it Ask, and diff the inner pieces separately |
 | A Deliberate item changed to match the design | Revert it |
 | An image resized or cropped to make dimensions match | Delete it and capture at the right viewport and scale |
