@@ -156,7 +156,16 @@ After the fixes, capture the build again and diff again. Do not capture Figma ag
 
 Stop when every remaining region is classified as Deliberate, Content, Rendering, Rounded, Ask, or Conflict, or after 3 rounds. Without the bound, the loop keeps chasing font rendering it can never remove. If round 3 still has fixable findings, report them as open. Do not start round 4.
 
-## 7. Report
+## 7. Clean up
+
+1. Close the browser session you opened with `agent-browser close`, and stop any dev server or scratch harness you started.
+2. Revert what you put in app code only to show the frame's state in step 2: placeholder copy, test images, mocked data, forced hover or open states. The fixes stay.
+3. Delete the working images: `rm -f captures/diff/<frame>-mask.png captures/diff/<frame>-r*.png`. Keep `captures/figma/`, `captures/build/<frame>.png` and `captures/diff/<frame>.png`, for the report, `before-and-after` and the next run's cache.
+4. Keep `captures/` out of git. When `git check-ignore -q captures` fails, add it to the local exclude file: `echo captures/ >> "$(git rev-parse --git-path info/exclude)"`. Leave `.gitignore` as it is.
+
+Done when `git status --short` lists only the files of your fixes.
+
+## 8. Report
 
 Use the same table as `build-design`:
 
@@ -187,3 +196,4 @@ To put the comparison on the PR, pass the pair to `before-and-after`: `--before 
 | A raw value or a new token added to match a pixel | Use the nearest token and report it as Rounded, or ask |
 | A 4th round started | Stop and report the open findings |
 | A match reported without a build screenshot | Capture it, or say the frame was not compared |
+| Placeholder copy, a mock, an open browser session or `captures/` in `git status` | Do step 7 |
