@@ -14,8 +14,10 @@ commit, push, or merge anything, and do not substitute an inline review.
 
 **Optional:** every other skill this workflow or the arena names, such as
 `ponytail-review`, `review-animations` or `break-ui`. They are installed
-separately. When one is missing, continue without it and name it in the final
-response. A missing optional skill is never a blocker.
+separately. Emil Kowalski's skills (`break-ui`, `animate`,
+`find-animation-opportunities`, `review-animations`) can also be installed as
+`emil-<name>`: use whichever is installed. When one is missing, continue without
+it and name it in the final response. A missing optional skill is never a blocker.
 
 Own the review-to-ship workflow. Delegate the reviews, apply the fixes
 yourself, and verify before publishing. Invoking this skill authorizes scoped
@@ -182,7 +184,7 @@ Scope rules for the seats, to give the arena with the target:
 Neither review's approval replaces tests or required reviews. Keep the
 repository's other review methods in place.
 
-**Break.** On UI diffs, if `break-ui` (from `emilkowalski/skill`, not
+**Break.** On UI diffs, if `break-ui` (from `emilkowalski/skills`, not
 the `break` skill) is installed, run it on each component the diff adds or
 changes that renders data: props, API responses, or user input. Skip components
 that show only fixed copy. Run it yourself, not in a subagent, because it builds

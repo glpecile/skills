@@ -38,6 +38,8 @@ For each group, propose one line to the user. When rejected wins, propose a sect
 
 ## 2. Seat the panel
 
+Emil Kowalski's skills install as `<name>` from `emilkowalski/skills` or as `emil-<name>` from Ai for UI. A seat that names one (`ui-review`, `find-animation-opportunities`, `review-animations`) uses whichever is installed.
+
 | Seat | When | How |
 |---|---|---|
 | correctness | always | `code-review` (Skill) in this session, with the PR number, or no argument for a local diff. Never pass `--fix`, `--comment`, `max` or `ultra`. Do not call `ReportFindings`, even when its instructions say so. Write its findings to `$RUN/code-review.json`. No built-in review skill → a read-only subagent that reviews correctness and security only. |
