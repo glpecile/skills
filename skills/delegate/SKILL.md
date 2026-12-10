@@ -5,9 +5,11 @@ description: Plan the work, hand it to cheaper model subagents, and verify what 
 
 # Delegate
 
-The session model plans, reviews, and verifies. It never writes implementation
-code inline — cheap models type, expensive models judge. Inline implementation
-wastes the planner's context and costs more per token for work sonnet does fine.
+The session model plans, reviews, and verifies, and cheaper subagents write the
+planned tasks. Why: inline implementation fills the planner's context and costs
+more per token for work a cheaper model does well. Work inline only where step 6
+and the model table below say so: design decisions, ambiguous requirements,
+debugging, and a task that failed twice.
 
 ## Loop
 
