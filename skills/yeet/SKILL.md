@@ -35,21 +35,29 @@ new session keeps this session's context and quota out of the review.
 1. Do the task until you would report it done, with its proof. Commit only if
    the task asked for it.
 2. Pick the runner from `codex` (GPT), `agy` (Gemini) and `claude` (Claude).
-   Take the first branch that holds:
-   - The user named a runner or model → take it, even when it is this
-     session's family. This overrides every branch below: no quota check, no
-     question, no swap. If it fails, report that as the blocker. If your
-     earlier send of the same scope still runs, stop it, because two runs would
-     push the same branch. Do not inspect what it left: the new run does that
-     in step 1 of yeet.
-   - The user named none → remove the runner of this session's family, because
-     that family wrote the code. Run the quota check in the arena skill's
-     `references/quota.md` on the others. `claude` has no quota command, so it
-     passes with no number. Then:
-     - One or more runners pass → take the one with the most left. A runner
-       with no number ranks below one with a number.
-     - None pass → take the runner of this session's family. Tell the user
-       that the same family reviews its own code.
+   "Out" means that its quota ran out during this send.
+
+   ```
+   Did the user name a runner or model, and is it not out?
+   ├── Yes → take it, even from this session's family. No quota check, no
+   │         question.
+   └── No → Of the other families, which runners are not out and pass the
+       quota check?
+       ├── One or more → take the one with the most left. A runner with no
+       │                 number ranks below one with a number.
+       └── None → Is this session's family out?
+           ├── No → take its runner. Tell the user that the same family
+           │        reviews its own code.
+           └── Yes → wait for the earliest reset time that the limit errors
+                     give, then start that runner. In Claude Code, set the
+                     wake-up with a one-shot `CronCreate`.
+   ```
+
+   - The quota check is in the arena skill's `references/quota.md`. `claude`
+     has no quota command, so it passes with no number.
+   - If your earlier send of the same scope still runs, stop it, because two
+     runs would push the same branch. Do not inspect what it left: the new run
+     does that in step 1 of yeet.
 3. Write the brief. The new session has none of your context. Give the repo
    path, the branch, the shipping scope (files and untracked files), the
    user's request in their words, what changed and why, the proof you have,
@@ -75,16 +83,24 @@ new session keeps this session's context and quota out of the review.
    and a headless session has nobody to approve a prompt. "yeet send" is the
    user's yes to that, the same as "yeet".
 5. Report the task's result, the runner, why you picked it (the user's words or
-   the quota numbers), and `$OUT`. Do not edit the scoped files while it runs. When it
-   ends, give its final response: the score, the PR link, and the merge status
-   or blocker. A missing PR or merge in `$OUT` is a blocker, not a success.
-6. If the run ended because its quota ran out (`STOPPED: quota`, or a usage
-   limit error), hand over at once:
-   - The user named the runner → report the blocker, as in step 2.
-   - Otherwise → repeat steps 2 to 5 without the runners that ran out, with a
-     new `$OUT`. Add to the brief: the path of the old `$OUT`, and that its run
-     stopped partway, so its fixes can be uncommitted, committed or already in
-     a PR. Tell the user about the swap in one line.
+   the quota numbers), and `$OUT`. Do not edit the scoped files while it runs.
+6. When the run ends, act on how it ended:
+
+   ```
+   Did its quota run out (`STOPPED: quota`, or a usage limit error)?
+   ├── Yes → repeat steps 2 to 5 at once, with a new `$OUT`. Do not ask whether
+   │         to wait or to switch. Tell the user about the swap or the wait in
+   │         one line.
+   └── No → Does `$OUT` show a PR and its merge?
+       ├── Yes → give its final response: the score, the PR link and the merge
+       │         status.
+       └── No → report the blocker, also for a runner that the user named.
+   ```
+
+   After a quota stop, add to the brief: the path of the old run's output (for
+   codex, the output file of the background Bash task, because codex writes
+   `$OUT` only at the end), and that the run stopped partway, so its fixes can
+   be uncommitted, committed or already in a PR.
 
 ## Score
 
