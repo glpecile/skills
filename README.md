@@ -1,6 +1,6 @@
 # Skills
 
-Agent skills that help you hand work to coding agents and check what comes back, from planning the work to shipping the PR.
+Agent skills for coding agents.
 
 They come from my day-to-day work with Claude Code, Cursor, Codex and OpenCode. Each skill is a workflow I kept repeating by hand: it gives the agent a process to follow and the checks to run before it says it is done.
 
