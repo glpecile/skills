@@ -1,106 +1,32 @@
 ---
 name: yeet
-description: Review, fix, validate and merge the current changes. Use when the user says "yeet", "/yeet", or "review and ship", or "yeet send" to hand the yeet to another model when the task is done.
-compatibility: Requires the arena skill, a subagent tool, git, and GitHub CLI gh for PR operations. Uses the ponytail-review and shush skills, react-taste on React diffs, and find-animation-opportunities, animate, review-animations and break-ui on UI diffs, when installed. yeet send needs the codex, agy or claude CLI. Uses the harness's built-in review skill (code-review in Claude Code) when one exists.
+description: Review and ship scoped changes. Use when the user says "yeet" or asks to review and ship.
+compatibility: Requires arena, shush, git and GitHub CLI gh. Full review and independent reinspection need a subagent tool. Light UI reviews require ui-review, find-animation-opportunities, review-animations and break-ui, plus animate for accepted motion work. yeet send needs the codex, agy or claude CLI. Uses the harness's built-in review skill (code-review in Claude Code) when one exists.
 ---
 
 # Yeet
 
+## Mode
+
+Default to full. `yeet light` selects a single combined review with risk-based
+reinspection. Carry the mode through every step. For `yeet send` or
+`yeet light send` (optionally followed by a runner), follow [send](references/send.md)
+and stop here. Only the recipient runs the remaining steps.
+
 ## Dependencies
 
-**Required:** the `arena` skill (from this repo) and a subagent tool. Confirm
-both before starting. If either is missing, stop and report it. Do not edit,
-commit, push, or merge anything, and do not substitute an inline review.
+Require `arena` and `shush` before editing or publishing. Full mode also
+requires a subagent tool. Stop if a required dependency is unavailable.
+Light needs a subagent only for an independent repeat review.
 
-**Optional:** every other skill this workflow or the arena names, such as
-`ponytail-review`, `review-animations` or `break-ui`. They are installed
-separately. Emil Kowalski's skills (`break-ui`, `animate`,
-`find-animation-opportunities`, `review-animations`) can also be installed as
-`emil-<name>`: use whichever is installed. When one is missing, continue without
-it and name it in the final response. A missing optional skill is never a blocker.
+Other skills are optional unless required by the mode in step 2.
+Accept Emil Kowalski's skills under either their plain or `emil-` names.
+Report missing optional skills and continue.
 
-Own the review-to-ship workflow. Delegate the reviews, apply the fixes
+Own the review-to-ship workflow. Follow the selected review mode, apply the fixes
 yourself, and verify before publishing. Invoking this skill authorizes scoped
 commits, pushes, PR creation, and merging. It does not authorize unrelated
 changes or bypassing repository protections.
-
-## yeet send
-
-"yeet send", said with the task or later, means: finish the task, then hand
-the yeet to a new session, on another model family unless the user names the
-runner. Do not run the yeet here.
-Why: the model that wrote the code reviews it with the same blind spots, and a
-new session keeps this session's context and quota out of the review.
-
-1. Do the task until you would report it done, with its proof. Commit only if
-   the task asked for it.
-2. Pick the runner from `codex` (GPT), `agy` (Gemini) and `claude` (Claude).
-   "Out" means that its quota ran out during this send.
-
-   ```
-   Did the user name a runner or model, and is it not out?
-   ├── Yes → take it, even from this session's family. No quota check, no
-   │         question.
-   └── No → Of the other families, which runners are not out and pass the
-       quota check?
-       ├── One or more → take the one with the most left. A runner with no
-       │                 number ranks below one with a number.
-       └── None → Is this session's family out?
-           ├── No → take its runner. Tell the user that the same family
-           │        reviews its own code.
-           └── Yes → wait for the earliest reset time that the limit errors
-                     give, then start that runner. In Claude Code, set the
-                     wake-up with a one-shot `CronCreate`.
-   ```
-
-   - The quota check is in the arena skill's `references/quota.md`. `claude`
-     has no quota command, so it passes with no number.
-   - If your earlier send of the same scope still runs, stop it, because two
-     runs would push the same branch. Do not inspect what it left: the new run
-     does that in step 1 of yeet.
-3. Write the brief. The new session has none of your context. Give the repo
-   path, the branch, the shipping scope (files and untracked files), the
-   user's request in their words, what changed and why, the proof you have,
-   and what yeet must not touch. End it with "Run yeet on this scope."
-4. Start it from the repo with Bash `run_in_background: true`, writing to
-   `OUT=<scratchpad>/yeet-send.md`:
-   - codex: `codex exec -s danger-full-access -C <repo> -o "$OUT" "<brief>"`
-   - agy: `agy --log-file "$LOG" --dangerously-skip-permissions --model <Gemini model from quota.md> -p "<brief> The skills are not installed for agy: read <skills dir>/yeet/SKILL.md and follow it. When it names another skill, read <skills dir>/<name>/SKILL.md." > "$OUT" & p=$!`,
-     where `<skills dir>` is the folder that holds this skill's folder and
-     `LOG=<scratchpad>/yeet-send-agy.log`. In the same Bash command, watch the
-     log, because an agy whose subagents hit the quota waits for them forever:
-
-     ```sh
-     while kill -0 $p 2>/dev/null; do
-       sleep 15
-       grep -qs 'Individual quota reached' "$LOG" && kill $p 2>/dev/null && echo "STOPPED: quota"
-     done
-     wait $p
-     ```
-   - claude: `claude -p --permission-mode bypassPermissions "<brief>" > "$OUT"`
-
-   Each runner gets full permissions because yeet commits, pushes and merges,
-   and a headless session has nobody to approve a prompt. "yeet send" is the
-   user's yes to that, the same as "yeet".
-5. Report the task's result, the runner, why you picked it (the user's words or
-   the quota numbers), and `$OUT`. Do not edit the scoped files while it runs.
-6. When the run ends, act on how it ended:
-
-   ```
-   Did its quota run out (`STOPPED: quota`, or a usage limit error)?
-   ├── Yes → repeat steps 2 to 5 at once, with a new `$OUT`. Do not ask whether
-   │         to wait or to switch. Tell the user about the swap or the wait in
-   │         one line.
-   └── No → Does `$OUT` show a PR and its merge?
-       ├── Yes → give its final response: the score, the PR link and the merge
-       │         status.
-       └── No → report the blocker, also for a runner that the user named.
-   ```
-
-   After a quota stop, add to the brief: the path of the old run's output (for
-   codex, the output file of the background Bash task, because codex writes
-   `$OUT` only at the end), and that the run stopped partway, so its fixes can
-   be uncommitted, committed or already in a PR.
 
 ## Score
 
@@ -176,12 +102,21 @@ For both:
 
 ## 2. Run the reviews
 
-**Comments.** Before the reviews, if `shush` is installed, run it yourself on
+**Comments.** Before the reviews, always run `shush` yourself on
 the same scope. It edits only comments, so the reviews see the code without
 them. Its RESHAPE lines go in the commit message and the PR body, not in the
 code, and count as follow-ups.
 
-Then run `arena` (Skill) on the same scope, with skill `yeet` and no base. It
+**Light.** Run `arena light` on the full scope in this session, including
+when this session received a send. Skip the full panel instructions below.
+Keep the React and motion scope rules and **Break** below. For user-facing
+changes require the three arena UI and motion skills plus `break-ui`.
+Include visible effects of changes outside component files. For fixed
+copy, exercise the affected screen at narrow widths and large text. Require `animate` for accepted motion work. Stop before
+publishing if a required check cannot run. Reuse the same app and evidence
+for overlapping checks. Run skills inline and sequentially.
+
+**Full.** Run `arena` (Skill) on the same scope, with skill `yeet` and no base. It
 seats the correctness, complexity, React, UI, motion, flake and other-model
 reviewers that apply to the diff, checks each finding with a fresh agent, and
 returns the seats, one table and the default score.
@@ -192,8 +127,10 @@ Scope rules for the seats, to give the arena with the target:
   timeout that the diff only touches goes in the follow-ups, not in the fixes.
 - **Motion.** `find-animation-opportunities` covers elements the diff adds or
   changes, and its proposals are findings. In step 3, build accepted proposals
-  yourself with the `animate` skill, or list them as follow-ups when it is
-  missing. Then, if the motion seat ran, run it again on the diff's motion
+  yourself with the `animate` skill, or in full mode list them as
+  follow-ups when it is missing. Recheck changed motion after edits
+  with `review-animations` in light mode. In full mode rerun the motion seat
+  if it ran, covering the diff's motion
   (transitions, keyframes, springs, animation libraries), including motion
   just added, before shipping.
 
@@ -202,15 +139,14 @@ repository's other review methods in place.
 
 **Break.** On UI diffs, if `break-ui` (from `emilkowalski/skills`, not
 the `break` skill) is installed, run it on each component the diff adds or
-changes that renders data: props, API responses, or user input. Skip components
-that show only fixed copy. Run it yourself, not in a subagent, because it builds
+changes that renders data from props, APIs or user input. In light mode
+include affected screens even if their component files did not change. Run it yourself, not in a subagent, because it builds
 a worst-case fixture and needs the running app. Stop at its report. Do not use
 its `+ fix` mode, because step 3 applies fixes after triage. Its Broken and Ugly
 rows are findings and count toward the default score. Its Fragile rows and its
 "Decisions for you" go in the follow-ups, with its recommendation.
 
-Resolve blocking findings from every review before shipping. The arena settles
-conflicts between seats: correctness wins over complexity.
+Resolve blocking findings from every review before shipping. In both modes, correctness wins over complexity.
 
 ## 3. Fix and verify
 
@@ -245,6 +181,36 @@ Do not delete tests to satisfy the complexity review. Report unavailable checks;
 do not claim they passed. Stop shipping if validation fails or cannot establish
 that the changes work.
 
+### Light reinspection
+
+Keep the default score and proof requirements above. Separately decide
+how much to review again. Before fixing, count distinct confirmed actionable
+findings across arena and Break once per root cause per round. Include
+accepted polish. Grade Break rows by impact. A blocked user task is high,
+degraded behavior medium and cosmetic damage minor. Exclude duplicates, rejected suggestions and follow-ups.
+
+- Repeat the full scoped **light** review for any critical, important or
+  high finding, or when `2 × medium + minor >= 6` (three medium, six minor,
+  or two medium and two minor). Also repeat if fixes substantially change
+  the design, a shared contract, permissions or data integrity.
+- Otherwise recheck the fixes, affected callers and tests inline. If the
+  recheck uncovers another defect, include it in this round's trigger and
+  fix and verify it too. If that fix introduces another defect, stop.
+  Skip reinspection when there are no edits and no findings.
+- For a repeat, use one fresh read-only agent with just the target, diff
+  instructions and arena light brief. Exclude temporary fixture changes.
+  Wait for it before doing more work.
+  Keep fixtures in the parent. Rerun affected UI and motion checks after
+  edits. Never expand into the full panel. A missing or incomplete reviewer
+  blocks shipping.
+- Compare each repeat's default score with the previous round. Stop on a
+  plateau or if another repeat is due after three rounds. Stop on unresolved
+  risks, failed proof or remaining actionable findings. A low point total
+  never waives a fix or a check. Report the trigger and coverage briefly.
+  Skip panel logging. Continue to the named-score rule or step 4.
+
+### Full review loop (full mode only)
+
 After edits, run the next arena round on the updated full scoped diff, with
 no base (the fixes are not committed yet), and include the disposition of
 earlier findings. Each round recounts the default score. If a round's score is
@@ -256,8 +222,10 @@ finding. Ship only
 when no actionable findings remain. If a disagreement remains unresolved, stop
 with the remaining findings.
 
+### Named score in either mode
+
 For a named score, climb it after the default score reaches 0, then run one
-more review round on the final diff, because each kept change is new code.
+more review round in the selected mode on the final diff, because each kept change is new code.
 
 ## 4. Commit and push
 
@@ -351,7 +319,7 @@ everything else, so the user can pick up where it stopped.
 
 ## Final response
 
-Report the score from baseline to final, the arena's `Ran` and `Skipped` lines
+Report the score from baseline to final, light coverage and repeat reasons or the full arena's `Ran` and `Skipped` lines
 (with `shush` and, on UI diffs, `break-ui` and `animate` added), the fixes, the proof for each change, declined
 findings as follow-ups, validation results, commit and push status, whether you approved, and PR merge status
 or blocker. For a named score, also give the target, the percent change, the
