@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ketchup</title>
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#fff, #141414); --ink: light-dark(#161616, #f3f3f0); --soft: light-dark(#5c5c58, #a9a9a3); --rule: light-dark(#d9d9d4, #3a3a37); --sunk: light-dark(#f1f1ee, #1f1f1e); --next: light-dark(#e23b22, #c9321b); --mark: #d92d20; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+header, main { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+header { padding-block: 40px 24px; }
+h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.05; letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+.since { color: var(--soft); margin: 8px 0 0; }
+.next { background: var(--next); color: #fff; }
+.next > div { max-width: 1120px; margin: 0 auto; padding: 20px 24px 22px; display: grid; grid-template-columns: 90px 1fr; gap: 16px; }
+.next h2 { font-size: 20px; line-height: 1.4; margin: 0; }
+.next ol { margin: 0; padding-left: 1.3em; font-size: 20px; line-height: 1.4; }
+.next a { color: inherit; text-underline-offset: 3px; }
+article { padding: 36px 0; border-bottom: 1px solid var(--rule); }
+article:last-child { border: 0; }
+.top { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+h2 { font-size: 24px; line-height: 1.2; margin: 0; }
+h2 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.state { font-weight: 600; }
+.meta { color: var(--soft); font-size: 14px; }
+code { font: 14px ui-monospace, monospace; }
+.caption { margin: 6px 0 0; max-width: 68ch; }
+.views { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 12px; }
+button { font: inherit; font-size: 15px; font-weight: 600; line-height: 1; min-height: 44px; padding: 0 16px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); cursor: pointer; }
+button:hover { border-color: var(--ink); }
+button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+button.changes { margin-left: auto; }
+button.changes[aria-pressed="true"] { background: var(--mark); border-color: var(--mark); color: #fff; }
+:focus-visible { outline: 3px solid light-dark(#1f5fd6, #8db4ff); outline-offset: 2px; }
+.stage { background: var(--sunk); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; }
+.pic { position: relative; display: block; width: fit-content; margin: 0 auto; }
+.pic img { display: block; max-width: 100%; max-height: 78vh; }
+video { display: block; width: 100%; max-height: 78vh; }
+.film { margin-top: 28px; max-width: 640px; }
+.mark { position: absolute; border: 2px solid var(--mark); border-radius: 6px; box-shadow: 0 0 0 2px #fff; pointer-events: none; }
+.mark b, .marks li::before { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--mark); color: #fff; font: 700 14px/1 system-ui, sans-serif; }
+.mark b { position: absolute; right: calc(100% + 6px); top: 50%; transform: translateY(-50%); box-shadow: 0 0 0 2px #fff; }
+.mark.edge b { right: auto; left: 0; top: auto; bottom: calc(100% + 6px); transform: none; }
+.marks { list-style: none; counter-reset: mark; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.marks li { counter-increment: mark; display: flex; gap: 10px; }
+.marks li::before { content: counter(mark); flex: none; }
+[hidden] { display: none !important; }
+@media (max-width: 600px) { .next > div { grid-template-columns: 1fr; gap: 4px; } button.changes { margin-left: 0; } header, main { padding-inline: 16px; } }
+</style>
+</head>
+<body>
+<header><h1></h1><p class="since"></p></header>
+<section class="next"><div><h2>Next</h2><ol></ol></div></section>
+<main></main>
+<script>
+const SPEC = "SPEC";
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null) continue;
+    if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  n.append(...kids.flat().filter(k => k != null));
+  return n;
+};
+const link = (text, url) => url ? el('a', { href: url, target: '_blank', rel: 'noopener' }, text) : text;
+const film = (src, label, poster, auto) => {
+  const v = el('video', { src, poster, controls: '', loop: auto ? '' : null, playsinline: '', 'aria-label': label, autoplay: auto && !REDUCED ? '' : null });
+  v.muted = true;
+  return v;
+};
+const pic = (src, alt, marks) => el('span', { class: 'pic' }, el('img', { src, alt }),
+  marks.map(({ at: [x, y, w, h] }, i) => el('span', { class: `mark${x < 12 ? ' edge' : ''}`, 'aria-hidden': 'true', style: `left:${x}%;top:${y}%;width:${w}%;height:${h}%` }, el('b', {}, String(i + 1)))));
+
+// The views of one item. Opens on After. "Changes" goes to After and turns its marks on or off.
+function views(x) {
+  const all = [['Before', x.before], ['After', x.after], ['Clip', x.clip]].filter(([, src]) => src);
+  if (!all.length) return [];
+  const after = all.find(([label]) => label === 'After');
+  const marks = x.marks?.length ? x.marks : null;
+  let view = after || all[0], marked = false;
+  const stage = el('div', { class: 'stage' });
+  const list = marks && el('ol', { class: 'marks' }, marks.map(m => el('li', {}, m.text)));
+  const toggle = marks && el('button', { type: 'button', class: 'changes', onclick: () => { marked = view !== after || !marked; view = after; paint(); } }, 'Changes');
+  const tabs = all.map(v => el('button', { type: 'button', onclick: () => { view = v; paint(); } }, v[0]));
+  const paint = () => {
+    const [label, src] = view, on = marked && view === after;
+    tabs.forEach((b, i) => b.setAttribute('aria-pressed', String(all[i] === view)));
+    if (marks) { toggle.setAttribute('aria-pressed', String(on)); list.hidden = !on; }
+    stage.replaceChildren(label === 'Clip' ? film(src, x.title, x.after, true) : pic(src, `${label}: ${x.title}`, on ? marks : []));
+  };
+  paint();
+  return [el('div', { class: 'views', role: 'group', 'aria-label': `Views: ${x.title}` }, tabs, toggle), stage, list];
+}
+
+document.title = `Ketchup: ${SPEC.title}`;
+document.querySelector('h1').textContent = SPEC.title;
+document.querySelector('.since').textContent = SPEC.since || '';
+document.querySelector('.next ol').append(...(SPEC.next.length ? SPEC.next : [{ text: 'Nothing for you now.' }]).map(n => el('li', {}, link(n.text, n.url))));
+document.querySelector('main').append(
+  ...(SPEC.video ? [el('div', { class: 'stage film' }, film(SPEC.video, 'All changes in one video'))] : []),
+  ...SPEC.items.map(x => el('article', {},
+    el('div', { class: 'top' }, el('h2', {}, link(x.title, x.url)), x.state ? el('span', { class: 'state' }, x.state) : null,
+      x.commit ? el('span', { class: 'meta' }, 'shot at ', el('code', {}, x.commit), x.old ? ', old: the code changed after it' : '') : null),
+    x.caption ? el('p', { class: 'caption' }, x.caption) : null,
+    views(x))));
+</script>
+</body>
+</html>
