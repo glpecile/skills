@@ -20,7 +20,7 @@ They come from my day-to-day work with Claude Code, Cursor, Codex and OpenCode. 
 
 ## Light reviews
 
-Use `arena light 123` for a read-only review in one session. Use `yeet light` to review and ship, or `yeet light send claude` to hand it off. Omit the runner to let `yeet light send` choose one.
+Use `arena light 123` for a read-only review in one session. Use `yeet light` to review and ship, or `yeet light send claude` to hand it off. Omit the runner to allow automatic selection. `yeet send with qwarm` uses only qwarm for the handoff, including follow-ups. Switching runners requires explicit approval.
 
 Yeet always runs `shush`. Light runs the relevant checks in sequence. User-facing changes require UI review, motion discovery and review, and `break-ui`. Accepted motion work requires `animate`. Tests, runtime proof and merge requirements stay in place.
 
