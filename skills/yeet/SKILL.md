@@ -110,7 +110,8 @@ For both:
 **Comments.** Before the reviews, always run `shush` yourself on
 the same scope. It edits only comments, so the reviews see the code without
 them. Its RESHAPE lines go in the commit message and the PR body, not in the
-code, and count as follow-ups.
+code, and count as follow-ups. A BLOCKING RESHAPE is a finding: add its check,
+see it fail on the violation it names, and only then ship.
 
 **Light.** Run `arena light` on the full scope in this session, including
 when this session received a send. Skip the full panel instructions below.

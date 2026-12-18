@@ -46,10 +46,16 @@ When unsure whether a keep branch applies, delete. A missing comment costs one `
 ```
 Without the comment, would a reader remove or "simplify" the code and break something?
 ├── No → done
-└── Yes → flag RESHAPE: the symbol, the deleted claim marked unverified, and the change that makes the code say it (a rename, an extracted function, a test, an assertion)
+├── Yes, and the break is a security hole, data loss or a broken hard limit (rate limit, quota, timeout), and no test, type or lint catches it → flag BLOCKING RESHAPE
+└── Yes, any other → flag RESHAPE
 ```
 
-A deleted reason ends in one place: a RESHAPE line in the report. The caller puts RESHAPE lines in the commit message and the PR body.
+A RESHAPE line names the symbol, the deleted claim marked unverified, and the change that makes the code say it. Pick the change in this order:
+
+1. A check that fails when someone breaks the rule: a type, a lint whose message names the fix, a test, an assertion. Name the violation it must catch, so the caller can see it fail before trusting it.
+2. A rename or an extracted function, when no check can express the rule.
+
+A deleted reason ends in one place: a RESHAPE line in the report. The caller puts RESHAPE lines in the commit message and the PR body. The caller adds the check for a BLOCKING RESHAPE in the same change, before it ships.
 
 ## Example
 
@@ -70,11 +76,11 @@ const seen = new Map<number, User>();
 const RETRY_MS = 1500; // backoff ms
 ```
 
-Report: `RESHAPE RETRY_MS: "don't lower, API rate limit" (unverified). Rename to RATE_LIMIT_BACKOFF_MS.` The Map line needs no RESHAPE: no reader would swap a typed Map for an object.
+Report: `BLOCKING RESHAPE RETRY_MS: "don't lower, API rate limit" (unverified). Add a test that fails when RETRY_MS drops below 1500, and rename it to RATE_LIMIT_BACKOFF_MS.` The Map line needs no RESHAPE: no reader would swap a typed Map for an object.
 
 ## Report
 
 - Files touched and the number of comments deleted.
 - Comments kept, each with its branch (license, tool, contract, ticket, label, settings header).
-- RESHAPE lines: the symbol, and the deleted claim or the directive kept, and the change.
+- RESHAPE lines, BLOCKING ones first: the symbol, and the deleted claim or the directive kept, and the change.
 - TODOs deleted without a ticket.
