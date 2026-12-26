@@ -188,6 +188,11 @@ describe("select", () => {
     expect((await run("select --role manager --runner agy/gemini-9-high", { config })).code).toBe(3);
   });
 
+  test("a model id can hold brackets when the CLI has no model list", async () => {
+    const config = "[providers.claude.models.'opus[1m]']\nfamily = 'anthropic'";
+    expect((await run("select --role manager --runner claude/opus[1m]", { config })).picks).toEqual(["claude/opus[1m]"]);
+  });
+
   test("states stay distinct", async () => {
     const on = host({ "codex app-server": codexReplies(95), "claude auth status": exited(1, '{"loggedIn": false}') }, { missing: ["agy"] });
     const { code, codes, data } = await run("select --role manager", { on, config: "[providers.qwarm]\nautomatic = true" });
