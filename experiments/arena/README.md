@@ -1,0 +1,84 @@
+# Arena experiments: handoff
+
+Goal: make `yeet` and `yeet send` use fewer tokens and still find the same problems. Arena is the main cost of a full yeet, so both experiments are about arena. They ran on 2026-12-26 with Claude Opus 5.6 agents.
+
+## Results
+
+| Experiment | Before | After | Problems found | Tokens | Shipped |
+|---|---|---|---|---|---|
+| [Verifiers](./verifiers) | One verifier per findings file | One verifier for all files, up to 20 findings | Same: 25 of 25 verdicts correct | 667k → 251k | Yes, `47c085b` |
+| [Lens seats](./seats) | Five reviewers, one per skill | One reviewer that takes the five skills in turn | Same: 28 of 28 seeded problems | 470k → 232k | Yes, for diffs that are not wide |
+
+Tokens are weighted: input 1, output 5, cache read 0.1, cache write 1.25.
+
+### Verifiers
+
+A verifier decides if a finding is real, and grades it. The test has findings with a known truth: real bugs that were seeded, and false claims that look plausible.
+
+| Setup | 19 `providers` findings | 6 findings in a private React app | Tokens for all 25 |
+|---|---|---|---|
+| One Opus per file | 19/19 | 6/6 | 667k |
+| One Opus for all | 19/19, 19/19 in a second run | 6/6 | 251k |
+| One Sonnet 5.6 for all | 19/19, 19/19 in a second run | 6/6 | 268k |
+
+Sonnet got each verdict right, but one run graded a `high` bug as `medium`. Yeet can ship with open `medium` findings, so that grade could let the bug through. The verifier stays on the session's model.
+
+### Lens seats
+
+The test is a small React feature with 28 seeded problems, 5 of them major, and 4 allowed patterns that look wrong. The reviewers also found 24 real problems that nobody seeded. Those are the harder measure.
+
+| Setup | Run | Seeds | Other real problems | Majors in those | Findings | Tokens |
+|---|---|---|---|---|---|---|
+| Five reviewers | 1 | 28/28 | 23/24 | 4/5 | 68 | 490k |
+| Five reviewers | 2 | 28/28 | 20/24 | 4/5 | 75 | 449k |
+| Two reviewers: code, interface | 1 | 28/28 | 19/24 | 4/5 | 56 | 358k |
+| Two reviewers: code, interface | 2 | 28/28 | 17/24 | 4/5 | 56 | 316k |
+| One reviewer | 1 | 28/28 | 20/24 | 5/5 | 57 | 249k |
+| One reviewer | 2 | 28/28 | 22/24 | 5/5 | 56 | 214k |
+
+No setup flagged an allowed pattern. One reviewer also writes fewer duplicates, so the verifier has less to read. It is slower, because the skills run in turn and not at the same time.
+
+## What the results do not prove
+
+- Each setup has one or two runs. A difference of 2 or 3 problems between setups is noise.
+- The verdicts and the seeds are at the ceiling. They show that the cheap setup is not clearly worse. They cannot show a small loss.
+- The React diff has 375 lines. Nobody tested one reviewer on a wide diff, so arena still uses one reviewer per lens above 400 lines or 10 files.
+- The 24 other problems come from the same runs that they score. A problem that every run missed is not in the list.
+- A usage limit stopped the seat runs, and some reviewers resumed later. The merged setups resumed more often, so their real cost can be a little lower than the table says.
+- Nobody measured a complete yeet or a complete `yeet send` after the changes.
+
+## Run them again
+
+Verifiers:
+
+```sh
+python3 verifiers/setup.py /tmp/work/providers <private folder>/truth.json /tmp/run-a /tmp/run-b
+# For each setup, start its verifiers with the brief in skills/arena/references/verify-brief.md
+python3 verifiers/score.py <private folder>/truth.json /tmp/run-a /tmp/run-b
+```
+
+Lens seats:
+
+```sh
+cp -R seats/base /tmp/work/shelf      # commit it on main
+cp -R seats/head/. /tmp/work/shelf    # commit it on feat/library
+# Copy seats/seat-brief.md to /tmp/work/seat.md. Give each reviewer that file, an output folder and its lenses.
+python3 seats/score.py five=/tmp/run-s1,/tmp/run-s2 one=/tmp/run-o1,/tmp/run-o2      # -v lists findings that match nothing
+```
+
+Cost, for both: `python3 cost.py <setup>=<agent id>,<agent id>`. It reads the Claude Code transcripts.
+
+## Traps
+
+- **Leaks.** The first clone still had the correct code in its git history. Build a new repo with two commits, and keep the truth file away from the agents. `seats/truth.py` is in this repo, so tell the reviewers to read code only in the test repo, and check their transcripts.
+- **Wrong labels.** Prove each seed and each false claim by running the code. Two old "false positives" were left out because their labels were arguable. One seed looked like a major and was a minor.
+- **The scorer matches text.** It said that one run missed a major, but the finding was there in other words. Read each miss by hand before you believe it, then fix the pattern in `truth.py`.
+- **Quota.** 16 reviewers at the same time used up a 5-hour limit. Start four to six at a time. A stopped agent can resume with its context.
+
+## Next
+
+1. **A wide diff.** Test one reviewer on more than 800 lines. If it finds the same problems, remove the wide branch in `panel.md`.
+2. **The correctness seat.** It is now the largest reviewer that nobody tested: 150k to 630k tokens in old runs. Compare the effort levels of `code-review`.
+3. **A cheaper model for the lenses.** Verifiers check the findings, so a wrong finding costs little. A missed one is the risk to measure.
+4. **A complete `yeet send`.** Compare its cost with the old runs: the sender must make three calls after the task.
+5. **The complexity lens.** The installed `ponytail-review` is now a general review of bugs, risk and speed. Arena asks it for over-engineering only, so most of the skill is read for nothing.
