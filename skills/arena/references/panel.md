@@ -38,39 +38,24 @@ A seat whose skill is missing is skipped, and the arena goes on without it. Sect
 bun "<skills dir>/providers/scripts/providers.ts" select --role reviewer --count 2 --session-family <the family of the model you are> --json
 ```
 
-- `-codex` in the arguments adds `--exclude codex`. `+codex` for a seat that is not in the picks is one more call with `--runner codex`.
+- `-<provider>` in the arguments adds `--exclude <provider>`. `+<provider>` for a seat that is not in the picks is one more call with `--runner <provider>`.
 - The caller named an exclusive runner → every call takes `--runner <it>`, and `+<seat>` for another runner is refused.
 - Run every pick in `selected`, and only those. Put each `excluded` entry that is not `outranked`, `not-named` or `explicit-only` in the `Skipped` line with its reason. A pick from this session's own family is still worth a seat: say so in one line.
 - Exit 3 → no outside seat, with the reasons. Exit 2 → show the error and go on without the seat.
 - No script or no `bun` → skip the seat, and give the fix: `npx skills add glpecile/skills --skill providers`, and Bun from https://bun.sh.
 
-Use the pick's `cli` and `model` in the commands below. When `model` is `default`, leave the model flag out.
+Make the folder `$RUN/outside`, because each `.json` directly in `$RUN` is a findings file. Save the output of the select there as `picks.json`, with another name for each extra call. Each pick has the exact read-only `command` for its CLI. Run it as it is:
 
-**Codex.** For a PR, check the head out first: `git fetch origin +pull/<n>/head:arena-<n> && git worktree add "$RUN/wt" arena-<n>`, and use `--base origin/<baseRefName>`. A local diff of work not committed yet uses `--uncommitted`.
+1. **Checkout.** For a PR, check the head out: `git fetch origin +pull/<n>/head:arena-<n> && git worktree add "$RUN/wt" arena-<n>`. For a local diff, use the repo.
+2. **Diff.** For a PR: `git diff origin/<baseRefName>...HEAD > "$RUN/outside/target.diff"` in that checkout. For a local diff: `git diff <comparison base> -- <scoped files> > "$RUN/outside/target.diff"`, then add each scoped untracked file with `git diff --no-index /dev/null <file> >> "$RUN/outside/target.diff"`. A question with no diff skips this step.
+3. **Prompt.** One file for every pick, `$RUN/outside/prompt.md`: "Read-only review. Do not edit any file. The diff is in `<absolute $RUN>/outside/target.diff`, and the code is in the current folder. <the question, or: Report correctness bugs only>. For each finding give file, line, the quoted code and why it breaks."
+4. **Run.** For pick `<i>`, with absolute paths:
 
-```sh
-cd <repo or $RUN/wt> && codex exec review <--base <base> | --uncommitted> --ephemeral [-m <model>] -o "$RUN/codex.md" "<the question, or: report correctness bugs only>. For each finding give file, line, the quoted code and why it breaks."
-```
+   ```sh
+   cd <checkout> && PROMPT_FILE="$RUN/outside/prompt.md" OUT_FILE="$RUN/outside/<provider>.md" bash -c "$(jq -r '.selected[<i>].command' "$RUN/outside/picks.json")"
+   ```
 
-With a question and no diff, use `codex exec -s read-only -C <repo> --ephemeral [-m <model>] -o "$RUN/codex.md" "<question>"`. Turn its answer into `$RUN/codex.json` yourself, quote by quote.
-
-**Agy.** It has no review command, so the prompt names the diff. Use the same checkout as codex, with `git diff origin/<baseRefName>...HEAD` for a PR or `git diff HEAD` plus the untracked files for a local diff. Do not use `--mode plan`: it writes a plan and waits for an approval.
-
-```sh
-cd <repo or $RUN/wt> && agy --sandbox --model <model> -p "Read-only review. Do not edit any file. Diff: <diff command>. <the question, or: report correctness bugs only>. For each finding give file, line, the quoted code and why it breaks." > "$RUN/agy.md"
-```
-
-Turn its answer into `$RUN/agy.json` the same way.
-
-**Claude.** Save the diff first, because these tools cannot run `git`. Use the same checkout.
-
-```sh
-cd <repo or $RUN/wt> && <diff command> > "$RUN/claude.diff" && claude -p "Read-only review. Diff: $RUN/claude.diff. <the question, or: report correctness bugs only>. For each finding give file, line, the quoted code and why it breaks." [--model <model>] --tools "Read,Grep,Glob" --add-dir "$RUN" > "$RUN/claude.md"
-```
-
-**Opencode.** `opencode run --agent plan -m <model> "<the agy prompt>" > "$RUN/<provider>.md"`, from the same checkout. The `plan` agent cannot edit files.
-
-Turn each answer into `$RUN/<provider>.json` the same way. When every outside seat is done, remove `$RUN/wt` and the `arena-<n>` branch.
+Turn each answer into `$RUN/<provider>.json` yourself, quote by quote. When every outside seat is done, remove `$RUN/wt` and the `arena-<n>` branch.
 
 **Dispatch.** Send every subagent seat in one message with `run_in_background: true`, and start the commands of the other-model seats. Then run the in-session seats here while they work: correctness, and each caller seat that must run in session. Why: a subagent has no `Agent` tool, so a review skill that dispatches its own agents falls back to one inline pass in a subagent, with no warning.
 
@@ -111,8 +96,8 @@ End in chat with one line (`arena <skill> round <r>: score <s>`, and the last sc
 The seats are two lines, on every round, even with no findings. Each seat of section 2 and each caller seat is on exactly one of them. `Ran` gives the skill the seat loaded, or the model or brief when it loads none. `Skipped` gives the reason, dropouts included:
 
 ```
-Ran: correctness (code-review), complexity (ponytail-review), codex (<model>)
-Skipped: react (no React in the diff), ui and motion (no UI in the diff), flake (no tests changed), agy (4% quota left, under the 10% minimum)
+Ran: correctness (code-review), complexity (ponytail-review), <provider> (<model>)
+Skipped: react (no React in the diff), ui and motion (no UI in the diff), flake (no tests changed), <provider> (4% quota left, under the 10% minimum)
 ```
 
 Why: a clean score from two seats is weaker than one from six, and only this shows which one it is.

@@ -35,9 +35,8 @@ new session keeps this session's context and quota out of the review.
      select again with no `--exhausted`. In Claude Code, use a one-shot `CronCreate` for the wake-up.
      No `retryAt` → report the reasons and stop.
    - **Exit 2.** Show the error and stop.
-   - **No script or no `bun`.** With a named runner, go on: its CLI reports a
-     missing login or quota itself. Without one, do not pick by hand. Stop and
-     give the fix: `npx skills add glpecile/skills --skill providers`, and Bun
+   - **No script or no `bun`.** Do not pick a runner or write its command by
+     hand. Stop and give the fix: `npx skills add glpecile/skills --skill providers`, and Bun
      from https://bun.sh.
    - If your earlier send of the same scope still runs, stop it, because two
      runs would push the same branch. Do not inspect what it left: the new run
@@ -51,31 +50,22 @@ new session keeps this session's context and quota out of the review.
    Keep required reviews within that runner.
    Quote the original request as context only. End with "Run yeet light
    on this scope" for light or "Run yeet on this scope" otherwise.
-   The recipient owns shipping and must never send again.
-4. Start it from the repo with Bash `run_in_background: true`, writing to
-   `OUT=<scratchpad>/yeet-send.md`. Use the command for the pick's `cli`, with
-   its `model`. When the model is `default`, leave the model flag out. For a
-   named runner, set `PROVIDERS_RUNNER=X` on the command, so every providers
-   call below it stays on X:
-   - qwarm (explicit only): read the installed qwarm skill and follow its
-     setup and data-sharing rules. Include absolute paths to the yeet,
-     arena and shush skills in the brief. Run `qwarm "$brief" > "$OUT" 2>&1`
-     with the entire brief as one argument. Check the worker report and
-     the actual PR state. Only one worker may publish.
-   - codex: `codex exec -s danger-full-access -C <repo> [-m <model>] -o "$OUT" "<brief>"`
-   - agy: `agy --log-file "$LOG" --dangerously-skip-permissions --model <model> -p "<brief> The skills are not installed for agy: read <skills dir>/yeet/SKILL.md and follow it. When it names another skill, read <skills dir>/<name>/SKILL.md." > "$OUT" & p=$!`,
-     where `LOG=<scratchpad>/yeet-send-agy.log`. In the same Bash command, watch the
-     log, because an agy whose subagents hit the quota waits for them forever:
+   The recipient owns shipping and must never send again. Add: "If your CLI does
+   not have a skill, read `<skills dir>/<name>/SKILL.md` and follow it", with the
+   absolute path of `<skills dir>`.
+4. Save the brief as `<scratchpad>/yeet-brief.md` and the output of the select as
+   `<scratchpad>/yeet-pick.json`. The pick has the exact `command` for its CLI,
+   with its model and any runner restriction. Start it from the repo with Bash
+   `run_in_background: true`, with absolute paths and
+   `OUT=<scratchpad>/yeet-send.md`:
 
-     ```sh
-     while kill -0 $p 2>/dev/null; do
-       sleep 15
-       grep -qs 'Individual quota reached' "$LOG" && kill $p 2>/dev/null && echo "STOPPED: quota"
-     done
-     wait $p
-     ```
-   - claude: `claude -p --permission-mode bypassPermissions [--model <model>] "<brief>" > "$OUT"`
-   - opencode: `opencode run --auto -m <model> "<brief>" > "$OUT" 2>&1`
+   ```sh
+   cd <repo> && PROMPT_FILE="<scratchpad>/yeet-brief.md" OUT_FILE="$OUT" bash -c "$(jq -r '.selected[0].command' "<scratchpad>/yeet-pick.json")"
+   ```
+
+   If a skill with the name of the pick's `cli` is installed (qwarm has one),
+   read it first and follow its setup and data-sharing rules. Only one worker
+   may publish. Check its report and the actual PR state.
 
    The selected runner has the same scoped shipping authority as yeet.
 5. Report the task's result, the runner, why you picked it (the user's words or
@@ -96,7 +86,6 @@ new session keeps this session's context and quota out of the review.
        └── No → report the blocker.
    ```
 
-   After a quota stop, add to the brief: the path of the old run's output (for
-   codex, the output file of the background Bash task, because codex writes
-   `$OUT` only at the end), and that the run stopped partway, so its fixes can
+   After a quota stop, add to the brief: the path of the old run's `$OUT` and of the
+   output file of its background Bash task (some CLIs write `$OUT` only at the end), and that the run stopped partway, so its fixes can
    be uncommitted, committed or already in a PR.

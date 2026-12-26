@@ -1,6 +1,6 @@
 # Verify brief
 
-Read this in section 3. Dispatch one fresh `general-purpose` agent per findings file in `$RUN` (every `*.json` that does not start with `verified-`), all in one message. Paste the brief below into each prompt, with the target, `<head>`, the findings file and the output path `$RUN/verified-<seat>.json` filled in. Without a subagent tool, run each prompt on the pick of `select --role verifier` (section 2, **Other models**), with that CLI's read-only command. Give the agent nothing else: no referee notes, no opinion of yours. Why: this session ran the correctness seat and read the other seats' replies, so it is anchored on their findings.
+Read this in section 3. Dispatch one fresh `general-purpose` agent per findings file in `$RUN` (every `*.json` that does not start with `verified-`), all in one message. Paste the brief below into each prompt, with the target, `<head>`, the findings file and the output path `$RUN/verified-<seat>.json` filled in. Without a subagent tool, run each prompt on the pick of `select --role verifier`, the way section 2 runs **Other models**. The pick cannot write files, so take the JSON from its answer and write it to the output path yourself. Give the agent nothing else: no referee notes, no opinion of yours. Why: this session ran the correctness seat and read the other seats' replies, so it is anchored on their findings.
 
 For a PR, step 1 reads a file at the head with `gh api "repos/O/R/contents/<path>?ref=<head>" --jq .content | base64 -d`. For a local diff, it reads the file in the working tree.
 
