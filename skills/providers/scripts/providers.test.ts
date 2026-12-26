@@ -352,7 +352,7 @@ describe("launch commands", () => {
     writeFileSync(join(bin, name), `#!/bin/bash\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   };
-  for (const cli of CLIS) program(cli, 'printf "%s\\n" "$0" "$@" "runner=$PROVIDERS_RUNNER" > "$CALLS"; cat; echo answer');
+  for (const cli of CLIS) program(cli, '{ printf "%s\\n" "$0" "$@" "runner=$PROVIDERS_RUNNER"; cat; } > "$CALLS"; echo answer');
   program("sleep", "/bin/sleep 0.05");
 
   const shell = ["/bin/bash", "--noprofile", "--norc", "-c"];
@@ -360,7 +360,7 @@ describe("launch commands", () => {
   async function launch(cli: Cli, role: Role, model: string, runner: string | null = null, extra: Record<string, string> = {}) {
     const calls = join(dir, `calls-${runs++}`);
     const env = { HOME: dir, SHLVL: "2", PATH: `${bin}:/usr/bin:/bin`, CALLS: calls, PROMPT_FILE: join(dir, "prompt.md"), OUT_FILE: join(dir, `out-${runs}`), ...extra };
-    writeFileSync(env.PROMPT_FILE, "it's \"a\" $HOME `x`\nline 2\n");
+    writeFileSync(env.PROMPT_FILE, "--- it's \"a\" $HOME `x`\nline 2\n");
     const found = Bun.spawnSync([...shell, `command -v ${cli}`], { env }).stdout.toString().trim();
     if (found !== join(bin, cli)) throw new Error(`the test would run the real ${cli}: ${found}`);
     const child = Bun.spawn([...shell, launchCommand(cli, role, model, runner)], { env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
@@ -371,7 +371,7 @@ describe("launch commands", () => {
   test.each(CLIS)("%s: the prompt arrives unchanged, and stdin does not block", async (cli) => {
     const { code, args, out } = await launch(cli, "manager", "some/model's", cli);
     expect(code).toBe(0);
-    expect(args).toContain("it's \"a\" $HOME `x`\nline 2\n");
+    expect(args).toContain("--- it's \"a\" $HOME `x`\nline 2\n");
     expect(args).toContain(`runner=${cli}\n`);
     if (cli !== "qwarm") expect(args).toContain("\nsome/model's\n");
     if (cli !== "codex") expect(readFileSync(out, "utf8")).toBe("answer\n");

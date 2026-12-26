@@ -4,6 +4,7 @@ import type { Cli, Role } from "./schema.ts";
 type Launch = (model: string) => string;
 
 const PROMPT = '"$(cat "$PROMPT_FILE")"';
+const STDIN = '< "$PROMPT_FILE"';
 /** The folder of the prompt file, which also holds the files the prompt names. */
 const FOLDER = '"$(dirname "$PROMPT_FILE")"';
 
@@ -24,17 +25,17 @@ wait $p`;
 /** `ship` can edit, commit and push. `read` cannot edit, and is null when the CLI has no such mode. */
 const LAUNCHES: Readonly<Record<Cli, { readonly ship: Launch; readonly read: Launch | null }>> = {
   codex: {
-    ship: (model) => `codex exec -s danger-full-access${modelFlag("-m", model)} -o "$OUT_FILE" ${PROMPT} </dev/null`,
-    read: (model) => `codex exec -s read-only --ephemeral${modelFlag("-m", model)} -o "$OUT_FILE" ${PROMPT} </dev/null`,
+    ship: (model) => `codex exec -s danger-full-access${modelFlag("-m", model)} -o "$OUT_FILE" - ${STDIN}`,
+    read: (model) => `codex exec -s read-only --ephemeral${modelFlag("-m", model)} -o "$OUT_FILE" - ${STDIN}`,
   },
   agy: { ship: agy("--dangerously-skip-permissions"), read: agy(`--sandbox --add-dir ${FOLDER}`) },
   claude: {
-    ship: (model) => `claude -p ${PROMPT} --permission-mode bypassPermissions${modelFlag("--model", model)} > "$OUT_FILE" </dev/null`,
-    read: (model) => `claude -p ${PROMPT}${modelFlag("--model", model)} --tools "Read,Grep,Glob" --add-dir ${FOLDER} > "$OUT_FILE" </dev/null`,
+    ship: (model) => `claude -p --permission-mode bypassPermissions${modelFlag("--model", model)} > "$OUT_FILE" ${STDIN}`,
+    read: (model) => `claude -p${modelFlag("--model", model)} --tools "Read,Grep,Glob" --add-dir ${FOLDER} > "$OUT_FILE" ${STDIN}`,
   },
   opencode: {
-    ship: (model) => `opencode run --auto${modelFlag("-m", model)} ${PROMPT} > "$OUT_FILE" 2>&1 </dev/null`,
-    read: (model) => `opencode run --agent plan${modelFlag("-m", model)} ${PROMPT} > "$OUT_FILE" 2>&1 </dev/null`,
+    ship: (model) => `opencode run --auto${modelFlag("-m", model)} > "$OUT_FILE" 2>&1 ${STDIN}`,
+    read: (model) => `opencode run --agent plan${modelFlag("-m", model)} > "$OUT_FILE" 2>&1 ${STDIN}`,
   },
   qwarm: { ship: () => `qwarm ${PROMPT} > "$OUT_FILE" 2>&1 </dev/null`, read: null },
 };
