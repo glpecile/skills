@@ -36,12 +36,13 @@ export interface Host {
 
 const AGENT = ["headless", "tools", "subagents", "structured-output"] as const;
 
-export const CLI_FACTS: Readonly<Record<Cli, { readonly capabilities: readonly Capability[]; readonly login: string }>> = {
-  codex: { capabilities: AGENT, login: "codex login" },
-  agy: { capabilities: AGENT, login: "agy login" },
-  claude: { capabilities: AGENT, login: "claude auth login" },
-  opencode: { capabilities: ["headless", "tools", "subagents"], login: "opencode auth login" },
-  qwarm: { capabilities: ["headless", "tools", "subagents"], login: "qwarm status" },
+/** `readLacks` lists the capabilities that the CLI's read-only command does not have. */
+export const CLI_FACTS: Readonly<Record<Cli, { readonly capabilities: readonly Capability[]; readonly readLacks: readonly Capability[]; readonly login: string }>> = {
+  codex: { capabilities: AGENT, readLacks: [], login: "codex login" },
+  agy: { capabilities: AGENT, readLacks: [], login: "agy login" },
+  claude: { capabilities: AGENT, readLacks: ["subagents"], login: "claude auth login" },
+  opencode: { capabilities: ["headless", "tools", "subagents"], readLacks: ["subagents"], login: "opencode auth login" },
+  qwarm: { capabilities: ["headless", "tools", "subagents"], readLacks: [], login: "qwarm status" },
 };
 
 const PROBES: Readonly<Record<Cli, (host: Host) => Promise<Health>>> = { codex, agy, claude, opencode, qwarm };

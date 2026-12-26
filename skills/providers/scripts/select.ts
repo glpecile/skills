@@ -117,7 +117,8 @@ function blockedByConfig(config: Config, request: Request, model: Model): Blocke
   if (!model.modelAutomatic && !(runner && splitRunner(runner).model)) return { code: "explicit-only", reason: `runs only with --runner '${modelRef(model)}'` };
   if (!model.roles.includes(role)) return { code: "role", reason: `not configured as a ${role}` };
   if (!canLaunch(model.cli, role)) return { code: "capability", reason: `${model.cli} has no read-only mode, which a ${role} needs` };
-  const lacking = [...config.roles[role].requires, ...request.require].filter((c) => !model.capabilities.has(c));
+  const removed = role === "manager" ? [] : CLI_FACTS[model.cli].readLacks;
+  const lacking = [...config.roles[role].requires, ...request.require].filter((c) => !model.capabilities.has(c) || removed.includes(c));
   if (lacking.length) return { code: "capability", reason: `lacks ${[...new Set(lacking)].join(", ")}` };
   if (request.excludeFamilies.includes(model.family)) return { code: "family", reason: `the caller excluded the ${model.family} family` };
   if (config.familyDiversity === "require" && model.family === request.sessionFamily) {

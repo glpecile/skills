@@ -177,6 +177,11 @@ describe("select", () => {
     expect(codes["agy/gemini-*-high"]).toBe("capability");
   });
 
+  test("a read-only claude or opencode has no subagents", async () => {
+    expect((await run("select --role reviewer --require subagents --runner claude")).codes["claude/default"]).toBe("capability");
+    expect((await run("select --role manager --require subagents --runner claude")).picks).toEqual(["claude/default"]);
+  });
+
   test("states stay distinct", async () => {
     const on = host({ "codex app-server": codexReplies(95), "claude auth status": exited(1, '{"loggedIn": false}') }, { missing: ["agy"] });
     const { code, codes, data } = await run("select --role manager", { on, config: "[providers.qwarm]\nautomatic = true" });
