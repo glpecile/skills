@@ -182,6 +182,12 @@ describe("select", () => {
     expect((await run("select --role manager --require subagents --runner claude")).picks).toEqual(["claude/default"]);
   });
 
+  test("a glob never resolves to a model that has its own entry", async () => {
+    const config = "[providers.agy.models.gemini-9-high]\nfamily = 'google'\nenabled = false";
+    expect((await run("select --role manager --runner agy", { config })).picks).toEqual(["agy/gemini-8-high"]);
+    expect((await run("select --role manager --runner agy/gemini-9-high", { config })).code).toBe(3);
+  });
+
   test("states stay distinct", async () => {
     const on = host({ "codex app-server": codexReplies(95), "claude auth status": exited(1, '{"loggedIn": false}') }, { missing: ["agy"] });
     const { code, codes, data } = await run("select --role manager", { on, config: "[providers.qwarm]\nautomatic = true" });

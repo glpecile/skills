@@ -168,8 +168,9 @@ function resolveModel(model: Model, health: Extract<Health, { state: "ready" }>,
   if (model.key === "default") return { model: "default", quota: health.quota };
   const pinned = runner ? splitRunner(runner).model : null;
   const wanted = pinned && pinned !== model.key ? pinned : model.key;
+  if (model.siblings.includes(wanted)) return null;
   if (!health.models) return /[*?[{]/.test(wanted) ? null : { model: wanted, quota: health.quota };
-  const offered = health.models.find(({ id }) => id === wanted) ?? health.models.find(({ id }) => matchesKey(wanted, id));
+  const offered = health.models.find(({ id }) => id === wanted) ?? health.models.find(({ id }) => matchesKey(wanted, id) && !model.siblings.includes(id));
   return offered ? { model: offered.id, quota: offered.quota } : null;
 }
 

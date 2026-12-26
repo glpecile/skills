@@ -9,6 +9,8 @@ export interface Model {
   readonly cli: Cli;
   /** The key in the config: a model id, a glob or "default". */
   readonly key: string;
+  /** The provider's other keys. A glob never resolves to one of them. */
+  readonly siblings: readonly string[];
   readonly family: string;
   readonly capabilities: ReadonlySet<Capability>;
   readonly enabled: boolean;
@@ -71,6 +73,7 @@ export function buildConfig(defaults: string, user: { path: string; text: string
         provider,
         cli,
         key,
+        siblings: Object.keys(entry.models ?? {}).filter((other) => other !== key),
         family: model.family,
         capabilities: new Set([...CLI_FACTS[cli].capabilities, ...(model.capabilities ?? [])]),
         enabled: (entry.enabled ?? true) && (model.enabled ?? true),
