@@ -193,6 +193,11 @@ describe("select", () => {
     expect((await run("select --role manager --runner claude/opus[1m]", { config })).picks).toEqual(["claude/opus[1m]"]);
   });
 
+  test("family_diversity require needs the session family", async () => {
+    const { code, error } = await run("select --role reviewer", { config: "[selection]\nfamily_diversity = 'require'" });
+    expect([code, error]).toEqual([2, expect.stringContaining("--session-family")]);
+  });
+
   test("states stay distinct", async () => {
     const on = host({ "codex app-server": codexReplies(95), "claude auth status": exited(1, '{"loggedIn": false}') }, { missing: ["agy"] });
     const { code, codes, data } = await run("select --role manager", { on, config: "[providers.qwarm]\nautomatic = true" });

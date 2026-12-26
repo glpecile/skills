@@ -98,6 +98,9 @@ export function checkRequest(config: Config, request: Request): void {
   for (const [flag, list] of [["--exclude", request.exclude], ["--exhausted", request.exhausted]] as const) {
     for (const name of list) if (!names.has(name)) throw new UsageError(`unknown provider "${name}" in ${flag}. Known: ${[...names].join(", ")}`);
   }
+  if (config.familyDiversity === "require" && !request.sessionFamily) {
+    throw new UsageError(`family_diversity is "require", so --session-family is needed`);
+  }
   for (const family of request.excludeFamilies) {
     if (!families.has(family)) throw new UsageError(`unknown family "${family}" in --exclude-family. Known: ${[...families].join(", ")}`);
   }
