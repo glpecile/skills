@@ -52,7 +52,17 @@ The test uses the two diffs of the other experiments: the React feature (12 beha
 | `providers` | `medium` | 8/8, 8/8 | 8/9, 8/9 | 12, 15 | 241k, 241k | 268s, 172s |
 | `providers` | `high` | 8/8, 8/8 | 8/9, 8/9 | 17, 13 | 280k, 290k | 238s, 224s |
 
-`low` missed one major bug in one run: a click on a row of the quick switcher does nothing. It also reports about half of the findings that nobody seeded. `medium` is the cheapest level that missed no major bug, so arena uses it. No level found that a percentage rounds up, which is a minor bug.
+`low` missed one major bug in one run: a click on a row of the quick switcher does nothing. It also reports about half of the findings that nobody seeded. `medium` is the cheapest level that missed no major bug, so arena uses it. No report has the minor bug that a percentage rounds up. The transcripts show that some sessions saw it, and `code-review` leaves minor findings out by default.
+
+The reports on `providers` also have findings that nobody seeded. Each one was tested on the real code and the installed CLIs:
+
+| Level | Real, not seeded | False |
+|---|---|---|
+| `low` | 0, 0 | 0, 0 |
+| `medium` | 3, 5 | 1, 2 |
+| `high` | 8, 4 | 1, 1 |
+
+Both `high` runs found two real bugs that no `medium` run found: agy continued after its caller stopped, and a glob selected a disabled model. Both `medium` runs found one that no `high` run found: a model id with brackets was never selected. All of them are fixed now. The false ones: agy can edit in headless mode, and opencode does not pass `PROVIDERS_RUNNER` on.
 
 A third `medium` run on the React diff, with the read-only `run.sh`, found 12/12 for 137k.
 
@@ -63,7 +73,7 @@ A third `medium` run on the React diff, with the read-only `run.sh`, found 12/12
 - The React diff has 375 lines. Nobody tested one reviewer on a wide diff, so arena still uses one reviewer per lens above 400 lines or 10 files.
 - The 24 other problems come from the same runs that they score. A problem that every run missed is not in the list.
 - A usage limit stopped the seat runs, and some reviewers resumed later. The merged setups resumed more often, so their real cost can be a little lower than the table says.
-- Nobody checked if the unseeded findings of the correctness runs are real. `high` can find real problems there that `medium` misses.
+- `high` found more unseeded real bugs than `medium` on `providers`: 12 against 8 in two runs each. Two runs are too few to know if that is noise. Nobody tested the unseeded findings on the React diff.
 - The correctness runs were separate sessions with an empty context. In arena the seat runs in the user's session, so it also pays to read that context.
 - Nobody measured a complete yeet or a complete `yeet send` after the changes.
 
@@ -105,6 +115,7 @@ Cost, for the verifiers and the lens seats: `python3 cost.py <setup>=<agent id>,
 - **It also matches too much.** `resetsAt: null` counted as the wrong-reset bug, and "Later" counted as "late". Read the hits too, not only the misses.
 - **Headless reviews run real commands.** `--allowedTools` adds permissions and does not remove the ones that the user's settings give. In the first runs, a reviewer ran `qwarm --help`, and that command started a paid GPU server. It was stopped, and no session stayed open. Others called `codex` and `agy`. `run.sh` now uses `--permission-mode dontAsk` and allows only file reads and four git commands.
 - **Quota.** 16 reviewers at the same time used up a 5-hour limit. Start four to six at a time. A stopped agent can resume with its context.
+- **A fix in a finding can be wrong.** Four reviews proposed `--mode plan` for agy. In a test, that mode cut off the answer. Run the fix before you ship it.
 
 ## Next
 
