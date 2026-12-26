@@ -31,9 +31,11 @@ macOS screen recordings have a variable frame rate. The recorder writes a frame 
 
 ## 3. Find the moment
 
+If installed, run `syncope "$f"` first. Use step 4 from 0.5 s before each finding to 0.5 s after it. Still run the change list below for jumps that never go back.
+
 If the user names a time or a step ("when I go back"), go to step 4 with a window of 1 s on each side.
 
-Otherwise, list the times where the picture changes:
+If you ran Syncope or the user gave no time or step, list the times where the picture changes:
 
 ```bash
 ffmpeg -v info -i "$f" -vf "select='gt(scene,0.01)',showinfo" -an -f null - 2>&1 \
@@ -48,7 +50,7 @@ ffmpeg -v error -i "$f" -vf "fps=2,scale=480:-2,tile=6x4" overview-%02d.png
 
 Tile `i` (from 0, row by row) on sheet `k` (from 1) is at `((k-1)*24 + i) / 2` seconds. Black tiles after the last frame are filler.
 
-The overview only locates a window. It skips anything shorter than 0.5 s, so a flash shows only in the change list. Read the sheets, then match what the user describes with a change time from the list. Run step 4 on a window of 0.5 s on each side of each change time in the part the user names.
+The overview only locates a window. It skips anything shorter than 0.5 s, so check the change list for brief flashes. Read the sheets, then match what the user describes with a change time from the list. Run step 4 on a window of 0.5 s on each side of each change time in the part the user names.
 
 The list misses slow, continuous motion. If it has fewer than 3 times in that part, run it again at `0.003`. If it has more than 50, use `0.03`.
 
@@ -96,5 +98,7 @@ Show the user the sheet or the crop that proves the worst finding.
 Say which seconds you read frame by frame and which you saw only in the overview. Never say the rest of the recording is clean if you did not read its frames.
 
 ## 7. Check a fix
+
+If installed, run `syncope "$f"` on the new recording. A finding means the fix failed. Exit 2 means the check failed. Even on exit 0, read the frames.
 
 A fix is proven only by a new recording of the same flow, scrubbed over the same window, with clean frames. Record with the project's tools (`xcrun simctl io booted recordVideo`, Playwright `recordVideo`, an emulator screen record). If you cannot record, say that the fix is not checked on frames. Do not say it is fixed.
