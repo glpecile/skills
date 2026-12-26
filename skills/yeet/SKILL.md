@@ -347,9 +347,14 @@ step is unsafe, report that the PR merged but local cleanup is blocked.
   `git worktree add` can restore the worktree. Then, if the main checkout is
   on `main` and clean, run `git pull --ff-only` there.
 - Never remove a worktree that this run did not work in.
-- Delete this run's scratchpad files: the `arena-yeet-*` run folders and the
-  file copies from the climb steps. Keep `climb.tsv`, because the final
-  response gives its path.
+- Check `git stash list` across the shared repository. Drop each stash this
+  run created with `git stash drop <ref>` only after verifying its identity
+  and confirming its contents are preserved or disposable. Recheck the ref
+  before each drop because stash numbers shift. Never use `git stash clear`.
+- Remove all temporary files and directories this run created, including
+  those in `$TMPDIR`, `/tmp`, the scratchpad, and the checkout. This includes
+  this run's `arena-yeet-*` folders and climb copies. Keep `climb.tsv`, any
+  evidence linked in the final response, and any retained worktree.
 
 When yeet stops before the merge, only stop the background processes. Keep
 everything else, so the user can pick up where it stopped.
@@ -362,4 +367,4 @@ findings as follow-ups, validation results, commit and push status, whether you 
 or blocker. For a named score, also give the target, the percent change, the
 attempts kept and reverted, the `climb.tsv` path, and the next idea you would
 try. Include the PR link when available and say whether the checkout is
-back on updated `main` and whether you removed the worktree. Do not describe a queued merge as merged.
+back on updated `main` and whether you removed the worktree. Report any leftover stashes or temporary files from this run and why you kept them. Do not describe a queued merge as merged.

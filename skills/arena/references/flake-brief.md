@@ -8,6 +8,6 @@ Read this in section 2, when the diff adds or changes a test file. Paste the bri
 > 2. Install dependencies the way the repo's CI does. If the suite does not run within 10 tool calls, skip to step 4 and say so.
 > 3. Run each changed test file 5 times. Shuffle the order when the runner supports it (Jest `--randomize`, Vitest `--sequence.shuffle`). Record how many runs failed and keep the failure output.
 > 4. Read each changed test for flake sources: real timers or `sleep`, `Date.now()` or `new Date()` without a fake clock, unseeded random, network without a mock, state shared between tests, a promise without `await`, a `waitFor` with a fixed timeout, order dependence.
-> 5. Remove the worktree, and the branch when you made one.
+> 5. Remove your worktree, any branch you created, and all temporary files and directories you created. Keep `$RUN/flake.json` and failure evidence. If a tool created a stash, drop it only after verifying it belongs to this check and its contents are preserved or disposable.
 >
 > Each finding: `{"file", "line", "issue", "category": "flaky" | "broken" | "risk", "runs": "2/5 failed" | null, "evidence": "<failure output or quoted lines>", "severity", "source": "flake", "fix": "<one line>"}`. File only what your own runs or the quoted lines show. Stop at 40 tool calls and file what you hold.
