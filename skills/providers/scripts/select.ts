@@ -1,4 +1,5 @@
 import { modelRef, UsageError, type Config, type Model } from "./config.ts";
+import { canLaunch, launchCommand } from "./launch.ts";
 import { CLI_FACTS, type Health, type Quota } from "./probe.ts";
 import type { Capability, Cli, Role } from "./schema.ts";
 
@@ -41,6 +42,8 @@ interface Subject {
   readonly family: string;
 }
 export interface Selected extends Subject {
+  /** Run with bash from the repo, with PROMPT_FILE and OUT_FILE set to absolute paths. */
+  readonly command: string;
   readonly quota: Quota;
   readonly reasons: readonly string[];
 }
@@ -113,6 +116,7 @@ function blockedByConfig(config: Config, request: Request, model: Model): Blocke
   if (!model.providerAutomatic && !runner) return { code: "explicit-only", reason: `runs only with --runner ${model.provider}` };
   if (!model.modelAutomatic && !(runner && splitRunner(runner).model)) return { code: "explicit-only", reason: `runs only with --runner '${modelRef(model)}'` };
   if (!model.roles.includes(role)) return { code: "role", reason: `not configured as a ${role}` };
+  if (!canLaunch(model.cli, role)) return { code: "capability", reason: `${model.cli} has no read-only mode, which a ${role} needs` };
   const lacking = [...config.roles[role].requires, ...request.require].filter((c) => !model.capabilities.has(c));
   if (lacking.length) return { code: "capability", reason: `lacks ${[...new Set(lacking)].join(", ")}` };
   if (request.excludeFamilies.includes(model.family)) return { code: "family", reason: `the caller excluded the ${model.family} family` };
@@ -152,7 +156,7 @@ export function resolveAvailability(
       const resets = low.map((w) => w.resetsAt);
       return {
         code: "exhausted",
-        reason: isReported ? "the caller saw it run out" : `${percent}% quota left, under the ${minQuota}% minimum`,
+        reason: isReported ? "the caller saw it run out" : least <= 0 ? "no quota left" : `${percent}% quota left, under the ${minQuota}% minimum`,
         resetsAt: resets.includes(null) ? null : (resets.sort().at(-1) ?? null),
       };
     }
@@ -241,7 +245,7 @@ export function select(config: Config, request: Request, health: ReadonlyMap<Cli
   return {
     role: request.role,
     exclusiveRunner: runner,
-    selected: picked.map((c) => ({ ...c.pick, reasons: reasonsFor(c, request, isDiverse) })),
+    selected: picked.map((c) => ({ ...c.pick, command: launchCommand(c.pick.cli, request.role, c.pick.model, runner), reasons: reasonsFor(c, request, isDiverse) })),
     excluded,
     retryAt: picked.length ? null : (resets.sort().at(0) ?? null),
     warnings: isUnknownFamily ? [`the session family "${sessionFamily}" is not a configured family (${[...families].join(", ")})`] : [],

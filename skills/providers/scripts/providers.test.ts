@@ -1,11 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildConfig, configPath, loadConfig } from "./config.ts";
+import { launchCommand } from "./launch.ts";
 import { probe, runProcess, type Host, type RunResult } from "./probe.ts";
 import { main } from "./providers.ts";
-import { schemaJson } from "./schema.ts";
+import { CLIS, schemaJson, type Cli, type Role } from "./schema.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "providers-"));
 afterAll(() => rmSync(dir, { recursive: true }));
@@ -341,6 +342,76 @@ describe("probes", () => {
     expect(await runProcess(["/no/such/program"], 5_000)).toMatchObject({ state: "failed" });
     expect(await runProcess(["sh", "-c", "echo partial; sleep 2 & wait"], 300)).toEqual({ state: "timeout", stdout: "partial\n" });
     expect(await runProcess(["cat"], 5_000, { input: "ready\n", until: (out) => out.includes("ready") })).toMatchObject({ state: "exited", stdout: "ready\n" });
+  });
+});
+
+describe("launch commands", () => {
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  const program = (name: string, body: string) => {
+    writeFileSync(join(bin, name), `#!/bin/bash\n${body}\n`);
+    chmodSync(join(bin, name), 0o755);
+  };
+  for (const cli of CLIS) program(cli, 'printf "%s\\n" "$0" "$@" "runner=$PROVIDERS_RUNNER" > "$CALLS"; cat; echo answer');
+  program("sleep", "/bin/sleep 0.05");
+
+  const shell = ["/bin/bash", "--noprofile", "--norc", "-c"];
+  let runs = 0;
+  async function launch(cli: Cli, role: Role, model: string, runner: string | null = null, extra: Record<string, string> = {}) {
+    const calls = join(dir, `calls-${runs++}`);
+    const env = { HOME: dir, SHLVL: "2", PATH: `${bin}:/usr/bin:/bin`, CALLS: calls, PROMPT_FILE: join(dir, "prompt.md"), OUT_FILE: join(dir, `out-${runs}`), ...extra };
+    writeFileSync(env.PROMPT_FILE, "it's \"a\" $HOME `x`\nline 2\n");
+    const found = Bun.spawnSync([...shell, `command -v ${cli}`], { env }).stdout.toString().trim();
+    if (found !== join(bin, cli)) throw new Error(`the test would run the real ${cli}: ${found}`);
+    const child = Bun.spawn([...shell, launchCommand(cli, role, model, runner)], { env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+    const [stdout, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+    return { code, stdout, out: env.OUT_FILE, args: await Bun.file(calls).text().catch(() => "") };
+  }
+
+  test.each(CLIS)("%s: the prompt arrives unchanged, and stdin does not block", async (cli) => {
+    const { code, args, out } = await launch(cli, "manager", "some/model's", cli);
+    expect(code).toBe(0);
+    expect(args).toContain("it's \"a\" $HOME `x`\nline 2\n");
+    expect(args).toContain(`runner=${cli}\n`);
+    if (cli !== "qwarm") expect(args).toContain("\nsome/model's\n");
+    if (cli !== "codex") expect(readFileSync(out, "utf8")).toBe("answer\n");
+  });
+
+  test("the default model adds no model flag", async () => {
+    for (const cli of CLIS) expect((await launch(cli, "manager", "default")).args).not.toMatch(/^(-m|--model|default)$/m);
+  });
+
+  test("reviewers and verifiers cannot edit", () => {
+    const modes = { codex: "-s read-only", agy: "--sandbox", claude: '--tools "Read,Grep,Glob"', opencode: "--agent plan" } as const;
+    for (const cli of ["codex", "agy", "claude", "opencode"] as const) {
+      for (const role of ["reviewer", "verifier"] as const) {
+        const command = launchCommand(cli, role, "m", null);
+        expect(command).toContain(modes[cli]);
+        expect(command).not.toMatch(/danger|bypass|--auto/);
+      }
+    }
+  });
+
+  test("agy stops when its subagents hit the quota", async () => {
+    program("agy", 'echo "Individual quota reached" > "$2"; exec /bin/sleep 5');
+    const { code, stdout } = await launch("agy", "manager", "m");
+    expect(stdout).toBe("STOPPED: quota\n");
+    expect(code).not.toBe(0);
+  });
+
+  test("a missing OUT_FILE fails before the CLI starts", async () => {
+    const { code, args } = await launch("claude", "manager", "m", null, { OUT_FILE: "" });
+    expect([code === 0, args]).toEqual([false, ""]);
+  });
+
+  test("a CLI without a read-only mode is never a reviewer", async () => {
+    const { code, codes } = await run("select --role reviewer --runner qwarm", { config: "[providers.qwarm]\nroles = ['reviewer']" });
+    expect([code, codes["qwarm/default"]]).toEqual([3, "capability"]);
+  });
+
+  test("each pick carries its command", async () => {
+    const { data } = await run("select --role manager --runner codex");
+    expect(data.selected[0].command).toBe(launchCommand("codex", "manager", "default", "codex"));
   });
 });
 

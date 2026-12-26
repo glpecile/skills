@@ -23,6 +23,9 @@ select options:
   --min-quota <percent>      Override selection.min_quota.
   --count <n>                Up to n picks, each from another family. Default: 1.
 
+Each pick has a bash command. Run it from the repo with PROMPT_FILE and OUT_FILE set to
+absolute paths. A manager's command can edit and push. The other roles are read-only.
+
 PROVIDERS_RUNNER=<name> has the effect of --runner on every select call below it.
 Config: \${XDG_CONFIG_HOME:-~/.config}/providers.toml, over the built-in defaults.
 Exit codes: 0 done, 2 bad arguments or config, 3 nothing eligible.
@@ -210,7 +213,7 @@ function quotaText(quota: Quota): string {
 
 function selectText(selection: Selection): string {
   const picks = selection.selected.map(
-    (p) => `${p.provider}/${p.model}  (cli ${p.cli}, family ${p.family})\n${p.reasons.map((r) => `  - ${r}\n`).join("")}  - quota windows: ${quotaText(p.quota)}\n`,
+    (p) => `${p.provider}/${p.model}  (cli ${p.cli}, family ${p.family})\n${p.reasons.map((r) => `  - ${r}\n`).join("")}  - quota windows: ${quotaText(p.quota)}\n\n${p.command.replace(/^/gm, "    ")}\n`,
   );
   const none = `No eligible ${selection.role}${selection.exclusiveRunner ? `. ${selection.exclusiveRunner} is exclusive, so ask before using another runner` : ""}.\n`;
   const excluded = selection.excluded.map((e) => [`  ${e.provider}/${e.model}`, e.code, `${e.reason}${resetText(e.resetsAt)}`]);

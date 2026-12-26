@@ -22,11 +22,24 @@ bun scripts/providers.ts select --role reviewer --session-family anthropic --jso
 
 - `--role`: a `manager` owns a whole review, fix, QA and shipping run. A `reviewer` reports findings. A `verifier` checks findings.
 - `--session-family`: the family of the model you are, so another family comes first: `anthropic` for Claude, `openai` for GPT, `google` for Gemini, `qwen` for Qwen. The CLI you run in does not tell you: agy also serves Claude.
-- `--runner X`: the user named X. Nothing else is ever selected. Pass it on every call of that task, retries and optional seats included, and start child sessions with `PROVIDERS_RUNNER=X`.
+- `--runner X`: the user named X. Nothing else is ever selected. Pass it on every call of that task, retries and optional seats included, and the pick's `command` passes it to child sessions as `PROVIDERS_RUNNER`.
 - `--exhausted X`: you saw X hit its limit in this task. It is left out, and its reset time still counts for `retryAt`.
 - `--count 2`: up to two picks, each from another family.
 
-Use `selected` as it is. Each pick has `provider`, `cli`, `model`, `family`, `quota` and `reasons`. The model `default` means the CLI's own default: leave its model flag out.
+Use `selected` as it is. Each pick has `provider`, `cli`, `model`, `family`, `quota`, `reasons` and `command`. The model `default` means the CLI's own default.
+
+## Run a pick
+
+`command` is the exact bash for that CLI and model. A manager's command can edit, commit and push. A reviewer's or verifier's cannot edit. Write the prompt to a file, and put the files it names in the same folder. Then, from the repo and with absolute paths:
+
+```sh
+bun scripts/providers.ts select --role reviewer --json > "$RUN/picks.json"
+cd <repo> && PROMPT_FILE="$RUN/prompt.md" OUT_FILE="$RUN/answer.md" bash -c "$(jq -r '.selected[0].command' "$RUN/picks.json")"
+```
+
+The answer is in `OUT_FILE`. `STOPPED: quota` in the output means that the CLI hit its limit. `providers` itself never runs the command.
+
+## Exit codes
 
 | Exit | Meaning | Do |
 |---|---|---|
@@ -69,4 +82,4 @@ automatic = false                 # runs only with --runner work
 family = "anthropic"
 ```
 
-A new CLI needs code: its name in `CLIS` (`scripts/schema.ts`), and its facts and probe in `scripts/probe.ts`. After a change to the schema, run `bun scripts/providers.ts schema > providers.schema.json`. Check with `bun test scripts`.
+A new CLI needs code: its name in `CLIS` (`scripts/schema.ts`), its facts and probe in `scripts/probe.ts`, and its commands in `scripts/launch.ts`. No other skill changes. After a change to the schema, run `bun scripts/providers.ts schema > providers.schema.json`. Check with `bun test scripts`.
