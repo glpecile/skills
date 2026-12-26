@@ -6,6 +6,11 @@ runner. Do not run the yeet here.
 Why: the model that wrote the code reviews it with the same blind spots, and a
 new session keeps this session's context and quota out of the review.
 
+Each call you make here rereads this whole session, which is often the largest
+context of the send. So after the task, a send takes three calls: prepare, launch
+and collect. The recipient does the rest: reviews, QA, fixes, CI and leftovers of an
+earlier run.
+
 1. Do the task until you would report it done, with its proof. Commit only if
    the task asked for it.
 2. Resolve the runner with the `providers` skill. It is the only place that
@@ -13,8 +18,12 @@ new session keeps this session's context and quota out of the review.
    holds this skill's folder:
 
    ```sh
-   bun "<skills dir>/providers/scripts/providers.ts" select --role manager --session-family <the family of the model you are> --json
+   bun "<skills dir>/providers/scripts/providers.ts" select --role manager --session-family <the family of the model you are> --json > "<scratchpad>/yeet-pick.json"
+   echo "exit $?"; jq '.selected[0] | {provider, cli, model, family, reasons}' "<scratchpad>/yeet-pick.json"
    ```
+
+   Put this in the same call that writes the brief of step 3. On exit 3, read
+   `excluded` and `retryAt` from the file.
 
    - **Named runner.** Treat `send X`, `send with X` and `send using X`
      alike, and add `--runner X`. When the user names a model or a family
@@ -41,22 +50,31 @@ new session keeps this session's context and quota out of the review.
    - If your earlier send of the same scope still runs, stop it, because two
      runs would push the same branch. Do not inspect what it left: the new run
      does that in step 1 of yeet.
-3. Write the brief. The new session has none of your context. Give the repo
-   path, the branch, the shipping scope (files and untracked files), the
-   user's request in their words, what changed and why, the proof you have,
-   and what yeet must not touch. State the mode and any runner restriction in the brief. For a named
-   runner, explicitly prohibit other AI runners and model families, including
-   optional arena seats. Tell it to pass `--runner X` on every providers call.
-   Keep required reviews within that runner.
-   Quote the original request as context only. End with "Run yeet light
-   on this scope" for light, "Run yeet yolo on this scope" for yolo, or "Run yeet
-   on this scope" otherwise.
-   The recipient owns shipping, loops until the request is merged, and must never send again. Add: "If your CLI does
-   not have a skill, read `<skills dir>/<name>/SKILL.md` and follow it", with the
-   absolute path of `<skills dir>`.
-4. Save the brief as `<scratchpad>/yeet-brief.md` and the output of the select as
-   `<scratchpad>/yeet-pick.json`. The pick has the exact `command` for its CLI,
-   with its model and any runner restriction. Start it from the repo with Bash
+3. Write the brief to `<scratchpad>/yeet-brief.md`, in 40 lines or fewer. The new
+   session has none of your context, but it has the repo. Give paths and commands,
+   and let it read the diff and the code itself. Include:
+   - The repo path, the branch, and the shipping scope (files and untracked files).
+   - The user's request in their words, as context only.
+   - What changed and why, and what the diff cannot show: decisions, dead ends,
+     and what yeet must not touch.
+   - The proof you have, one line each: the command and its result.
+   - The mode and any runner restriction. For a named runner, prohibit other AI
+     runners and model families, optional arena seats included, and tell it to
+     pass `--runner X` on every providers call.
+   - These lines, with the absolute paths filled in:
+
+     ```
+     You own shipping. Loop until the request is merged. Never send again.
+     If your CLI does not have a skill, read <skills dir>/<name>/SKILL.md and follow it.
+     Send long command output to a file, and read only the part you need.
+     Write yeet's full final response to <scratchpad>/yeet-report.md.
+     Answer with 12 lines or fewer: MERGED, or NEEDS USER and the one thing you
+     need. Then the PR link, the majors fixed, the QA result and the follow-ups.
+     ```
+   - The last line: "Run yeet light on this scope" for light, "Run yeet yolo on
+     this scope" for yolo, or "Run yeet on this scope" otherwise.
+4. Launch. The pick has the exact `command` for its CLI, with its model and any
+   runner restriction. Start it from the repo with Bash
    `run_in_background: true`, with absolute paths and
    `OUT=<scratchpad>/yeet-send.md`:
 
@@ -66,27 +84,36 @@ new session keeps this session's context and quota out of the review.
 
    If a skill with the name of the pick's `cli` is installed (qwarm has one),
    read it first and follow its setup and data-sharing rules. Only one worker
-   may publish. Check its report and the actual PR state.
+   may publish.
 
    The selected runner has the same scoped shipping authority as yeet.
 5. Report the task's result, the runner, why you picked it (the user's words or
-   the pick's `reasons`), and `$OUT`. Do not edit the scoped files while it runs.
-6. If a named runner hits a quota or cannot finish, keep the report and
-   follow the named-runner rule in step 2. Never rotate automatically.
-   For a completed handoff, verify the PR and merge and report the findings and QA results.
-   Use the following retry logic only for automatic selection:
+   the pick's `reasons`), and `$OUT`. Then end your turn. The background task
+   notifies you when the run ends, so that notification is the only status
+   check. Do not edit the scoped files while it runs.
+6. Collect in one call when the notification arrives:
 
-   ```
-   Did its quota run out (`STOPPED: quota`, or a usage limit error)?
-   ├── Yes → repeat steps 2 to 5 at once, with a new `$OUT`. Do not ask whether
-   │         to wait or to switch. Tell the user about the swap or the wait in
-   │         one line.
-   └── No → Does `$OUT` show a PR and its merge?
-       ├── Yes → give its final response: the findings, the PR link and the merge
-       │         status.
-       └── No → report the blocker.
+   ```sh
+   tail -c 3000 "$OUT"; gh pr view <PR or branch> --json url,state,mergeCommit
    ```
 
-   After a quota stop, add to the brief: the path of the old run's `$OUT` and of the
-   output file of its background Bash task (some CLIs write `$OUT` only at the end), and that the run stopped partway, so its fixes can
-   be uncommitted, committed or already in a PR.
+   ```
+   Is the PR merged?
+   ├── Yes → give the recipient's answer to the user, with the PR link.
+   └── No → Did the quota run out (`STOPPED: quota`, or a usage limit error)?
+       ├── Yes → Did the user name the runner?
+       │   ├── Yes → report it and ask, as in the named-runner rule in step 2.
+       │   └── No  → send again at once: step 2 with `--exhausted`, then steps 4
+       │             to 6 with a new `$OUT`. Tell the user about the swap or the
+       │             wait in one line.
+       └── No → Does it need something that only a person can give?
+           ├── Yes → ask the user for that one thing. Send again with the answer.
+           └── No  → send again on the same runner, from step 4 with a new `$OUT`.
+   ```
+
+   To send again, append to the same brief: the paths of the old `$OUT`,
+   `yeet-report.md` and the output file of its background Bash task (some CLIs write
+   `$OUT` only at the end), and "The last run stopped partway. Its fixes can be
+   uncommitted, committed or already in a PR. Read its report and continue from
+   there." The new run reads the leftovers and fixes the blocker. You do not read
+   the diff, the code or the logs, and you do not fix the blocker here.
