@@ -392,6 +392,26 @@ describe("launch commands", () => {
     }
   });
 
+  test("agy ignores the quota line of an earlier run", async () => {
+    program("agy", "/bin/sleep 0.3; echo answer");
+    const out = join(dir, "again");
+    writeFileSync(`${out}.log`, "Individual quota reached\n");
+    const { code, stdout } = await launch("agy", "manager", "m", null, { OUT_FILE: out });
+    expect([code, stdout, readFileSync(out, "utf8")]).toEqual([0, "", "answer\n"]);
+  });
+
+  test("agy stops when the caller stops the command", async () => {
+    const pid = join(dir, "agy.pid");
+    program("agy", `echo $$ > ${pid}; exec /bin/sleep 5`);
+    const env = { PATH: `${bin}:/usr/bin:/bin`, PROMPT_FILE: join(dir, "prompt.md"), OUT_FILE: join(dir, "stopped") };
+    const child = Bun.spawn([...shell, launchCommand("agy", "manager", "m", null)], { env, stdout: "ignore", stderr: "ignore" });
+    while (!(await Bun.file(pid).exists()) || !(await Bun.file(pid).text())) await Bun.sleep(10);
+    child.kill("SIGTERM");
+    expect(await child.exited).toBe(143);
+    await Bun.sleep(50);
+    expect(() => process.kill(Number(readFileSync(pid, "utf8")), 0)).toThrow();
+  });
+
   test("agy stops when its subagents hit the quota", async () => {
     program("agy", 'echo "Individual quota reached" > "$2"; exec /bin/sleep 5');
     const { code, stdout } = await launch("agy", "manager", "m");

@@ -10,10 +10,13 @@ const FOLDER = '"$(dirname "$PROMPT_FILE")"';
 const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 const modelFlag = (flag: string, model: string) => (model === "default" ? "" : ` ${flag} ${quote(model)}`);
 
-/** agy waits forever when its subagents hit the quota, so this stops it on the log line. */
-const agy = (flags: string): Launch => (model) => `agy --log-file "$OUT_FILE.log" ${flags}${modelFlag("--model", model)} -p ${PROMPT} > "$OUT_FILE" </dev/null & p=$!
+/** Stops agy when its log reports the quota limit, or when the caller stops this command. */
+const agy = (flags: string): Launch => (model) => `: > "$OUT_FILE.log"
+agy --log-file "$OUT_FILE.log" ${flags}${modelFlag("--model", model)} -p ${PROMPT} > "$OUT_FILE" </dev/null & p=$!
+trap 'kill $p 2>/dev/null' EXIT
+trap 'exit 143' INT TERM
 while kill -0 $p 2>/dev/null; do
-  sleep 5
+  sleep 5 & wait $!
   grep -qs 'Individual quota reached' "$OUT_FILE.log" && kill $p 2>/dev/null && echo "STOPPED: quota"
 done
 wait $p`;
