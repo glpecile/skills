@@ -22,6 +22,16 @@ while kill -0 $p 2>/dev/null; do
 done
 wait $p`;
 
+/** An opencode agent that can only read and search. */
+const READER = JSON.stringify({
+  agent: {
+    reader: {
+      mode: "primary",
+      permission: { "*": "deny", read: { "*": "allow", "*.env": "deny", "*.env.*": "deny" }, grep: "allow", glob: "allow", list: "allow", external_directory: "allow" },
+    },
+  },
+});
+
 /** `ship` can edit, commit and push. `read` cannot edit, and is null when the CLI has no such mode. */
 const LAUNCHES: Readonly<Record<Cli, { readonly ship: Launch; readonly read: Launch | null }>> = {
   codex: {
@@ -31,11 +41,11 @@ const LAUNCHES: Readonly<Record<Cli, { readonly ship: Launch; readonly read: Lau
   agy: { ship: agy("--dangerously-skip-permissions"), read: agy(`--sandbox --add-dir ${FOLDER}`) },
   claude: {
     ship: (model) => `claude -p --permission-mode bypassPermissions${modelFlag("--model", model)} > "$OUT_FILE" ${STDIN}`,
-    read: (model) => `claude -p${modelFlag("--model", model)} --tools "Read,Grep,Glob" --add-dir ${FOLDER} > "$OUT_FILE" ${STDIN}`,
+    read: (model) => `claude -p${modelFlag("--model", model)} --tools "Read,Grep,Glob" --strict-mcp-config --add-dir ${FOLDER} > "$OUT_FILE" ${STDIN}`,
   },
   opencode: {
     ship: (model) => `opencode run --auto${modelFlag("-m", model)} > "$OUT_FILE" 2>&1 ${STDIN}`,
-    read: (model) => `opencode run --agent plan${modelFlag("-m", model)} > "$OUT_FILE" 2>&1 ${STDIN}`,
+    read: (model) => `OPENCODE_CONFIG_CONTENT=${quote(READER)} opencode run --standalone --agent reader${modelFlag("-m", model)} > "$OUT_FILE" 2>&1 ${STDIN}`,
   },
   qwarm: { ship: () => `qwarm ${PROMPT} > "$OUT_FILE" 2>&1 </dev/null`, read: null },
 };

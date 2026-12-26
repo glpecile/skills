@@ -382,7 +382,7 @@ describe("launch commands", () => {
   });
 
   test("reviewers and verifiers cannot edit", () => {
-    const modes = { codex: "-s read-only", agy: "--sandbox", claude: '--tools "Read,Grep,Glob"', opencode: "--agent plan" } as const;
+    const modes = { codex: "-s read-only", agy: "--sandbox", claude: '--tools "Read,Grep,Glob"', opencode: "--standalone --agent reader" } as const;
     for (const cli of ["codex", "agy", "claude", "opencode"] as const) {
       for (const role of ["reviewer", "verifier"] as const) {
         const command = launchCommand(cli, role, "m", null);
