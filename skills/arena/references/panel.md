@@ -87,7 +87,7 @@ Run these on the `REAL` findings, in order:
 
 ## 5. Score
 
-The score of a round is the number of `REAL` rows after section 4, plus the failing checks the caller ran (tests, lint, type checks, `git diff --check`). Lower is better, and done is 0.
+The score of a round is the number of `REAL` rows after section 4, plus the failing checks the caller ran (tests, lint, type checks, `git diff --check`). Lower is better. The caller decides what is done: it can ship with open medium and minor rows.
 
 A round climbs only when its score is lower than the round before. A round that is not lower is a plateau: the fixes add findings as fast as they close them. The caller sets what a plateau and the round cap do (stop, ask the user or revert). Arena reports, the caller decides.
 
