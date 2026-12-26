@@ -1,6 +1,6 @@
 # Arena experiments: handoff
 
-Goal: make `yeet` and `yeet send` use fewer tokens and still find the same problems. Arena is the main cost of a full yeet, so both experiments are about arena. They ran on 2026-12-26 with Claude Opus 5.6 agents.
+Goal: make `yeet` and `yeet send` use fewer tokens and still find the same problems. Arena is the main cost of a full yeet, so all the experiments are about arena. They ran on 2026-12-26 with Claude Opus 5.6 agents.
 
 ## Results
 
@@ -8,6 +8,7 @@ Goal: make `yeet` and `yeet send` use fewer tokens and still find the same probl
 |---|---|---|---|---|---|
 | [Verifiers](./verifiers) | One verifier per findings file | One verifier for all files, up to 20 findings | Same: 25 of 25 verdicts correct | 667k → 251k | Yes, `47c085b` |
 | [Lens seats](./seats) | Five reviewers, one per skill | One reviewer that takes the five skills in turn | Same: 28 of 28 seeded problems | 470k → 232k | Yes, for diffs that are not wide |
+| [Correctness seat](./correctness) | `code-review` with the last level that the user typed | `code-review medium` | `medium` and `high`: 34 of 34 major bugs. `low`: 33 of 34 | `high` 217k, `medium` 180k, `low` 105k | Yes, `2b2a062` |
 
 Tokens are weighted: input 1, output 5, cache read 0.1, cache write 1.25.
 
@@ -38,6 +39,23 @@ The test is a small React feature with 28 seeded problems, 5 of them major, and 
 
 No setup flagged an allowed pattern. One reviewer also writes fewer duplicates, so the verifier has less to read. It is slower, because the skills run in turn and not at the same time.
 
+### Correctness seat
+
+The test uses the two diffs of the other experiments: the React feature (12 behavior bugs, 9 major) and `skills/providers` (9 bugs, 8 major). Each cell has two runs.
+
+| Diff | Level | Major bugs | All bugs | Findings | Tokens | Time |
+|---|---|---|---|---|---|---|
+| React | `low` | 8/9, 9/9 | 10/12, 11/12 | 9, 10 | 84k, 69k | 38s, 38s |
+| React | `medium` | 9/9, 9/9 | 11/12, 12/12 | 15, 19 | 133k, 105k | 100s, 97s |
+| React | `high` | 9/9, 9/9 | 12/12, 12/12 | 19, 15 | 153k, 146k | 123s, 129s |
+| `providers` | `low` | 8/8, 8/8 | 8/9, 8/9 | 8, 8 | 141k, 126k | 63s, 65s |
+| `providers` | `medium` | 8/8, 8/8 | 8/9, 8/9 | 12, 15 | 241k, 241k | 268s, 172s |
+| `providers` | `high` | 8/8, 8/8 | 8/9, 8/9 | 17, 13 | 280k, 290k | 238s, 224s |
+
+`low` missed one major bug in one run: a click on a row of the quick switcher does nothing. It also reports about half of the findings that nobody seeded. `medium` is the cheapest level that missed no major bug, so arena uses it. No level found that a percentage rounds up, which is a minor bug.
+
+A third `medium` run on the React diff, with the read-only `run.sh`, found 12/12 for 137k.
+
 ## What the results do not prove
 
 - Each setup has one or two runs. A difference of 2 or 3 problems between setups is noise.
@@ -45,6 +63,8 @@ No setup flagged an allowed pattern. One reviewer also writes fewer duplicates, 
 - The React diff has 375 lines. Nobody tested one reviewer on a wide diff, so arena still uses one reviewer per lens above 400 lines or 10 files.
 - The 24 other problems come from the same runs that they score. A problem that every run missed is not in the list.
 - A usage limit stopped the seat runs, and some reviewers resumed later. The merged setups resumed more often, so their real cost can be a little lower than the table says.
+- Nobody checked if the unseeded findings of the correctness runs are real. `high` can find real problems there that `medium` misses.
+- The correctness runs were separate sessions with an empty context. In arena the seat runs in the user's session, so it also pays to read that context.
 - Nobody measured a complete yeet or a complete `yeet send` after the changes.
 
 ## Run them again
@@ -66,19 +86,29 @@ cp -R seats/head/. /tmp/work/shelf    # commit it on feat/library
 python3 seats/score.py five=/tmp/run-s1,/tmp/run-s2 one=/tmp/run-o1,/tmp/run-o2      # -v lists findings that match nothing
 ```
 
-Cost, for both: `python3 cost.py <setup>=<agent id>,<agent id>`. It reads the Claude Code transcripts.
+Correctness seat, with the two repos from above:
+
+```sh
+bash correctness/run.sh /tmp/work/shelf medium 1 /tmp/out      # also providers, low, high
+python3 correctness/score.py /tmp/out                          # -v lists findings that match nothing
+```
+
+The repo folders must have the names `shelf` and `providers`. The score includes the cost.
+
+Cost, for the verifiers and the lens seats: `python3 cost.py <setup>=<agent id>,<agent id>`. It reads the Claude Code transcripts.
 
 ## Traps
 
 - **Leaks.** The first clone still had the correct code in its git history. Build a new repo with two commits, and keep the truth file away from the agents. `seats/truth.py` is in this repo, so tell the reviewers to read code only in the test repo, and check their transcripts.
 - **Wrong labels.** Prove each seed and each false claim by running the code. Two old "false positives" were left out because their labels were arguable. One seed looked like a major and was a minor.
 - **The scorer matches text.** It said that one run missed a major, but the finding was there in other words. Read each miss by hand before you believe it, then fix the pattern in `truth.py`.
+- **It also matches too much.** `resetsAt: null` counted as the wrong-reset bug, and "Later" counted as "late". Read the hits too, not only the misses.
+- **Headless reviews run real commands.** `--allowedTools` adds permissions and does not remove the ones that the user's settings give. In the first runs, a reviewer ran `qwarm --help`, and that command started a paid GPU server. It was stopped, and no session stayed open. Others called `codex` and `agy`. `run.sh` now uses `--permission-mode dontAsk` and allows only file reads and four git commands.
 - **Quota.** 16 reviewers at the same time used up a 5-hour limit. Start four to six at a time. A stopped agent can resume with its context.
 
 ## Next
 
 1. **A wide diff.** Test one reviewer on more than 800 lines. If it finds the same problems, remove the wide branch in `panel.md`.
-2. **The correctness seat.** It is now the largest reviewer that nobody tested: 150k to 630k tokens in old runs. Compare the effort levels of `code-review`.
-3. **A cheaper model for the lenses.** Verifiers check the findings, so a wrong finding costs little. A missed one is the risk to measure.
-4. **A complete `yeet send`.** Compare its cost with the old runs: the sender must make three calls after the task.
-5. **The complexity lens.** The installed `ponytail-review` is now a general review of bugs, risk and speed. Arena asks it for over-engineering only, so most of the skill is read for nothing.
+2. **A cheaper model for the lenses.** Verifiers check the findings, so a wrong finding costs little. A missed one is the risk to measure.
+3. **A complete `yeet send`.** Compare its cost with the old runs: the sender must make three calls after the task.
+4. **The complexity lens.** The installed `ponytail-review` is now a general review of bugs, risk and speed. Arena asks it for over-engineering only, so most of the skill is read for nothing.
