@@ -41,7 +41,7 @@ worse. Otherwise revert it in full. A change that "might help" is not kept, and
 reading the code is not a measurement.
 
 **Default score:** the number of actionable review findings plus the number of
-failing checks (tests, lint, type checks, `git diff --check`). Lower is better.
+failing checks (including flow QA, tests, lint, type checks and `git diff --check`). Lower is better.
 It works as a ratchet: no kept change may raise it, and shipping needs 0.
 
 **Named score:** when the user names something to score, such as "score the
@@ -105,6 +105,9 @@ For both:
   that there is nothing to review.
 - If there is no change to review or publish and no open PR, report that and stop.
 
+For each changed behavior, identify the affected flow and expected outcome
+from the request and repository requirements. Include callers of shared code.
+
 ## 2. Run the reviews
 
 **Comments.** Before the reviews, always run `shush` yourself on
@@ -154,6 +157,26 @@ rows are findings and count toward the default score. Its Fragile rows and its
 
 Resolve blocking findings from every review before shipping. In both modes, correctness wins over complexity.
 
+### Flow QA in both modes
+
+Run QA yourself before scoring the baseline, even if review finds nothing. Use the repository's QA
+instructions and existing end-to-end tests where they cover the real path.
+Reuse evidence from this run for the same flow on unchanged code.
+
+- Start at the normal entry point with safe test data. Exercise the main
+  task through its observable result. For example, save a setting, reopen
+  the screen and check that the value persisted. For a CLI or API, invoke
+  it and check the output, status and intended side effects.
+- Try a relevant failure or boundary case and recovery where applicable.
+  Check other affected paths through shared code and cover each requested
+  platform. For transient UI bugs, compare recordings of the same flow
+  before and after the fix frame by frame around the transition.
+- Record steps, environment, expected and actual results, and evidence.
+  Count a failed scenario as a failing check. Fix and rerun it in the
+  normal loop. If a required flow is blocked, report the gap and stop
+  before publishing. For changes with no executable behavior, explain
+  why flow QA does not apply and verify the changed material directly.
+
 ## 3. Fix and verify
 
 Apply each finding with the smallest behavior-preserving change, one climb step
@@ -191,8 +214,8 @@ that the changes work.
 
 Keep the default score and proof requirements above. Separately decide
 how much to review again. Before fixing, count distinct confirmed actionable
-findings across arena and Break once per root cause per round. Include
-accepted polish. Grade Break rows by impact. A blocked user task is high,
+findings across arena, Break and QA once per root cause per round. Include
+accepted polish. Grade Break and QA failures by impact. A blocked user task is high,
 degraded behavior medium and cosmetic damage minor. Exclude duplicates, rejected suggestions and follow-ups.
 
 - Repeat the full scoped **light** review for any critical, important or
@@ -213,7 +236,7 @@ degraded behavior medium and cosmetic damage minor. Exclude duplicates, rejected
   plateau or if another repeat is due after three rounds. Stop on unresolved
   risks, failed proof or remaining actionable findings. A low point total
   never waives a fix or a check. Report the trigger and coverage briefly.
-  Skip panel logging. Continue to the named-score rule or step 4.
+  Skip panel logging. Continue to the named-score rule or final QA.
 
 ### Full review loop (full mode only)
 
@@ -232,6 +255,13 @@ with the remaining findings.
 
 For a named score, climb it after the default score reaches 0, then run one
 more review round in the selected mode on the final diff, because each kept change is new code.
+
+### Final QA before publishing
+
+After all edits, including fixture removal and named-score work, confirm
+flow QA covers the final diff. Rerun affected flows and check any newly
+exposed paths. Return failures to step 3 under the same review limits.
+Only proceed with a passing result or a justified inapplicable flow.
 
 ## 4. Commit and push
 
@@ -326,7 +356,7 @@ everything else, so the user can pick up where it stopped.
 ## Final response
 
 Report the score from baseline to final, light coverage and repeat reasons or the full arena's `Ran` and `Skipped` lines
-(with `shush` and, on UI diffs, `break-ui` and `animate` added), the fixes, the proof for each change, declined
+(with `shush` and, on UI diffs, `break-ui` and `animate` added), the fixes, the proof for each change, QA results and coverage gaps, declined
 findings as follow-ups, validation results, commit and push status, whether you approved, and PR merge status
 or blocker. For a named score, also give the target, the percent change, the
 attempts kept and reverted, the `climb.tsv` path, and the next idea you would
