@@ -21,14 +21,24 @@ Emil Kowalski's skills install as `<name>` from `emilkowalski/skills` or as `emi
 | Seat | When | How |
 |---|---|---|
 | correctness | always | `code-review` (Skill) in this session, with the PR number, or no argument for a local diff. Never pass `--fix`, `--comment`, `max` or `ultra`. Do not call `ReportFindings`, even when its instructions say so. Write its findings to `$RUN/code-review.json`. No built-in review skill → a read-only subagent that reviews correctness and security only. |
-| complexity | `ponytail-review` is installed | Subagent: over-engineering only, in that skill's finding format. |
-| react | the diff changes a `.tsx` or `.jsx` file or a `use*.ts` hook, and `react-taste` is installed | Subagent: the code the diff adds or changes, against every rule. `medium` when the quoted lines show a real bug (a stale value, a double fetch, a race), else `minor`. |
-| ui | the diff changes web or React Native UI (components, styles, templates), and `ui-review` is installed | Subagent. Skip ui and motion for game engines, canvas, shaders and other non-DOM UI, where their rules misfire. |
-| motion | the same UI diffs, and `find-animation-opportunities` and `review-animations` are installed | Two subagents: one per skill. Each proposal is a `minor` finding. |
+| complexity | `ponytail-review` is installed | Lens: over-engineering only. |
+| react | the diff changes a `.tsx` or `.jsx` file or a `use*.ts` hook, and `react-taste` is installed | Lens: the code the diff adds or changes, against every rule. `high` when the quoted lines lose user data, `medium` when they show another real bug (a stale value, a double fetch, a race), else `minor`. |
+| ui | the diff changes web or React Native UI (components, styles, templates), and `ui-review` is installed | Lens. Skip ui and motion for game engines, canvas, shaders and other non-DOM UI, where their rules misfire. |
+| motion | the same UI diffs, and `find-animation-opportunities` and `review-animations` are installed | Two lenses: `motion` with `review-animations`, and `opportunities` with `find-animation-opportunities`. Each proposal is a `minor` finding. |
 | flake | the diff adds or changes a test file (`*.test.*`, `*.spec.*`, `__tests__/`, `test_*.py`, `*_test.go`, `*Test.kt`, `*Tests.swift`) | Subagent with [`references/flake-brief.md`](flake-brief.md). |
 | other models | the change is wide, or there is a question | One seat per pick of the resolver, named after its `provider`. Bash with `run_in_background: true`, below. |
 
 A seat whose skill is missing is skipped, and the arena goes on without it. Section 5 reports it.
+
+**Lenses.** Complexity, react, ui and the two motion skills are lenses on the same diff. Keep the lenses whose "When" is true, then:
+
+```
+Is the change wide (more than 400 changed lines or 10 files, or the caller says so)?
+├── No  → one subagent for all the lenses, in the order of the table.
+└── Yes → one subagent per lens.
+```
+
+The prompt for one subagent with several lenses adds: "Take the lenses one at a time. Read the skill whole, review the whole diff against every rule of that skill and only that skill, and write `$RUN/<lens>.json` before you start the next lens. Do not write a finding again that an earlier lens wrote." It replies with the count per lens. Each lens keeps its own name in the seat overrides, `Source`, `Ran` and `Skipped`. Why: each subagent loads the diff again. On a 375-line diff with 28 seeded problems, one subagent found all of them, as five did, for half the tokens. Wide diffs are not tested.
 
 **Subagent seats.** Give each one a self-contained prompt: the repo path, the target and its diff command, the scoped files, the path of that skill's `SKILL.md` with an order to read it whole, the question when there is one, and its output file. Naming a skill does not load it into a fresh agent. Each seat is read-only: it never edits, commits, posts or spawns agents. It replies with one line: `<seat>: N findings`.
 
