@@ -328,6 +328,13 @@ describe("probes", () => {
     }
   });
 
+  test("agy: a bucket with no number does not hide the others", async () => {
+    const usage = ok(JSON.stringify({ command: { data: { groups: [{ name: "Gemini Models", buckets: [{ remaining_fraction: 0 }, {}] }, { name: "Claude and GPT models" }] } } }));
+    expect(await state("agy", { "agy usage --json": usage })).toMatchObject({
+      models: [{ quota: { windows: [{ remaining: 0 }] } }, {}, { id: "claude-opus-9-high", quota: { state: "unknown" } }],
+    });
+  });
+
   test.each(["claude", "opencode", "codex", "agy"] as const)("%s: a timeout or malformed output is unavailable", async (cli) => {
     const commands = ["claude auth status", "opencode models", "codex app-server", "codex login status", "agy models"];
     const all = (result: RunResult) => Object.fromEntries(commands.map((c) => [c, result]));

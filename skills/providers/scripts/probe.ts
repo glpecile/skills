@@ -192,14 +192,13 @@ const AGY_USAGE = {
               type: "array",
               items: {
                 type: "object",
-                required: ["name", "buckets"],
+                required: ["name"],
                 properties: {
                   name: { type: "string" },
                   buckets: {
                     type: "array",
                     items: {
                       type: "object",
-                      required: ["remaining_fraction"],
                       properties: { remaining_fraction: { type: "number", minimum: 0, maximum: 1 }, reset_time: { type: "string" } },
                     },
                   },
@@ -225,7 +224,10 @@ async function agy(host: Host): Promise<Health> {
     if (!parsed.ok) return unknown(usage.state === "exited" && usage.code === 0 ? "agy usage printed unexpected output" : describe("agy usage", usage));
     const isGemini = id.startsWith("gemini-");
     const group = parsed.value.command.data.groups.find(({ name }) => /gemini/i.test(name) === isGemini);
-    return known((group?.buckets ?? []).map((b) => ({ remaining: b.remaining_fraction * 100, resetsAt: iso(Date.parse(b.reset_time ?? "")) })));
+    return known((group?.buckets ?? []).flatMap((b) =>
+        b.remaining_fraction === undefined ? [] : [{ remaining: b.remaining_fraction * 100, resetsAt: iso(Date.parse(b.reset_time ?? "")) }],
+      ),
+    );
   };
   return { state: "ready", models: ids.map((id) => ({ id, quota: quotaOf(id) })), quota: unknown("agy does not say which model is its default") };
 }
