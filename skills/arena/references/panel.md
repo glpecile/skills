@@ -61,7 +61,17 @@ Turn each answer into `$RUN/<provider>.json` yourself, quote by quote. When ever
 
 ## 3. Check every finding
 
-Wait for every seat. A seat that wrote no file after its agent stopped is a dropout. Then dispatch the fresh verifiers of [`references/verify-brief.md`](verify-brief.md). Keep only `REAL` findings, at `severity_final`. `FALSE_POSITIVE` → `dropped: <reason>`. `UNCERTAIN` → `dropped: uncertain, <settle>`. Why: this session ran the correctness seat, so it is anchored on its findings. A fresh agent reads the code with no stake in them.
+Wait for every seat. A seat that wrote no file after its agent stopped is a dropout.
+
+**Settled first.** Before you verify, drop a finding as `dropped: settled` when a row of this target has its `file`, a `line` within 3, an outcome `pushed-back`, `rejected` or `dropped: …`, and those lines did not change since that row's head. For a PR, read the file's patch in `gh api repos/O/R/compare/<row head>...<head> --jq '.files[] | select(.filename == "<file>") | .patch'`. For a local diff, `git diff <row head> -- <file>`. Find the rows:
+
+```sh
+jq -sc --arg repo O/R --arg key <PR number or branch> --arg file <file> --argjson line <line> 'map(select(.repo == $repo and ((.pr // .branch) | tostring) == $key and .file == $file and (.outcome == "pushed-back" or .outcome == "rejected" or (.outcome | startswith("dropped"))) and (((.line | tonumber? // -99) - $line) as $d | $d <= 3 and $d >= -3)))' "$LOG"
+```
+
+Why: the user or the author already answered it, and asking again costs a fix check or a round.
+
+**Verify.** Dispatch one fresh verifier for all the remaining findings, with [`references/verify-brief.md`](verify-brief.md). Keep only `REAL` findings, at `severity_final`. `FALSE_POSITIVE` → `dropped: <reason>`. `UNCERTAIN` → `dropped: uncertain, <settle>`. Why: this session ran the correctness seat, so it is anchored on its findings. A fresh agent reads the code with no stake in them.
 
 Flake findings: accept a run count only with the failure output. A flake seen in 1 to 4 of 5 runs is `high`. A test that fails 5 of 5 is broken, not flaky: `important`. A static pattern with no failed run is `minor`, and only when the quoted line shows it.
 
@@ -72,13 +82,6 @@ Run these on the `REAL` findings, in order:
 - **Head.** For a PR, read `headRefOid` again. If it moved, diff `old...new`, drop what the push fixed, and move the rest to the new head.
 - **Still true.** Open each file at head and confirm the line says what the finding claims.
 - **New diff only.** With a base, keep a finding only when its line is in the `base...head` diff. A `critical` on older code stays. Why: a new finding on code the last round passed restarts the loop for nothing. After a rebase `base` is not in the history: no base.
-- **Settled.** Drop a finding as `dropped: settled` when a row of this target has its `file`, a `line` within 3, an outcome `pushed-back`, `rejected` or `dropped: …`, and those lines did not change since that row's head. For a PR, read the file's patch in `gh api repos/O/R/compare/<row head>...<head> --jq '.files[] | select(.filename == "<file>") | .patch'`. For a local diff, `git diff <row head> -- <file>`. Find the rows:
-
-  ```sh
-  jq -sc --arg repo O/R --arg key <PR number or branch> --arg file <file> --argjson line <line> 'map(select(.repo == $repo and ((.pr // .branch) | tostring) == $key and .file == $file and (.outcome == "pushed-back" or .outcome == "rejected" or (.outcome | startswith("dropped"))) and (((.line | tonumber? // -99) - $line) as $d | $d <= 3 and $d >= -3)))' "$LOG"
-  ```
-
-  Why: the user or the author already answered it, and asking again costs a fix check or a round.
 - **Past rejections.** A finding whose `rule` has `rejected` or `pushed-back` rows on other targets: read their notes and derive the finding again against each one at head. Keep it only when no note holds. Why: the author already gave that answer on another PR.
 - **Same point.** Two or more seats within 3 lines that make the same point → one row, at the highest tier, with each seat in `Source` joined by `+`. Why: two seats that find it on their own make it more likely true, and one row costs less than two.
 - **Conflicts.** Correctness beats complexity: keep a guard that the correctness seat asked for. A seat the caller marks as the team's rules beats a personal taste seat (react): drop the taste finding and tell the user the conflict in one line.
