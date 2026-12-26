@@ -1,0 +1,3 @@
+interface:
+  display_name: "Providers"
+  short_description: "Pick which AI CLI and model runs a task, and say why"

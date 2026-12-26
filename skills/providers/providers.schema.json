@@ -1,0 +1,210 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "providers.toml",
+  "type": "object",
+  "description": "Preferences for the providers CLI. Every field is optional and overlays the built-in defaults. Never put credentials here.",
+  "additionalProperties": false,
+  "properties": {
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_quota": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Percent left in the tightest limit window. Below it, a provider counts as exhausted."
+        },
+        "family_diversity": {
+          "type": "string",
+          "enum": [
+            "prefer",
+            "require",
+            "off"
+          ],
+          "description": "prefer: another model family than the session's comes first. require: the session's family is never selected. off: ignore families."
+        }
+      }
+    },
+    "roles": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "manager": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requires": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "headless",
+                  "tools",
+                  "subagents",
+                  "structured-output",
+                  "vision"
+                ]
+              },
+              "description": "Capabilities a model must have for this role."
+            },
+            "rank": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Best first: \"provider\" or \"provider/model key\". Unlisted models rank last, and quota left breaks ties."
+            }
+          }
+        },
+        "reviewer": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requires": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "headless",
+                  "tools",
+                  "subagents",
+                  "structured-output",
+                  "vision"
+                ]
+              },
+              "description": "Capabilities a model must have for this role."
+            },
+            "rank": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Best first: \"provider\" or \"provider/model key\". Unlisted models rank last, and quota left breaks ties."
+            }
+          }
+        },
+        "verifier": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requires": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "headless",
+                  "tools",
+                  "subagents",
+                  "structured-output",
+                  "vision"
+                ]
+              },
+              "description": "Capabilities a model must have for this role."
+            },
+            "rank": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Best first: \"provider\" or \"provider/model key\". Unlisted models rank last, and quota left breaks ties."
+            }
+          }
+        }
+      }
+    },
+    "providers": {
+      "type": "object",
+      "description": "One entry per route to a set of models. Several entries can share a CLI.",
+      "propertyNames": {
+        "pattern": "^[a-z0-9][a-z0-9-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cli": {
+            "type": "string",
+            "enum": [
+              "codex",
+              "agy",
+              "claude",
+              "opencode",
+              "qwarm"
+            ],
+            "description": "The harness that runs the models. Required for a provider that the defaults do not have."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "false removes it from every selection. Default: true."
+          },
+          "automatic": {
+            "type": "boolean",
+            "description": "false means it runs only when --runner names it. Default: true."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "manager",
+                "reviewer",
+                "verifier"
+              ]
+            },
+            "description": "Roles it can fill. Default: all roles. A model's list replaces its provider's."
+          },
+          "models": {
+            "type": "object",
+            "description": "Keyed by model id, by a glob (\"gemini-*-high\" takes the first match in the CLI's own order), or \"default\" for the model the CLI is set to use.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "family": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "description": "Who trained the model: openai, anthropic, google, qwen. Required for a model that the defaults do not have."
+                },
+                "capabilities": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "headless",
+                      "tools",
+                      "subagents",
+                      "structured-output",
+                      "vision"
+                    ]
+                  },
+                  "description": "Capabilities of the model, added to those of the CLI."
+                },
+                "enabled": {
+                  "type": "boolean",
+                  "description": "false removes it from every selection. Default: true."
+                },
+                "automatic": {
+                  "type": "boolean",
+                  "description": "false means it runs only when --runner names it. Default: true."
+                },
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "manager",
+                      "reviewer",
+                      "verifier"
+                    ]
+                  },
+                  "description": "Roles it can fill. Default: all roles. A model's list replaces its provider's."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

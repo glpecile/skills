@@ -1,0 +1,49 @@
+#:schema ./providers.schema.json
+# Built-in defaults. ~/.config/providers.toml overlays them.
+
+[selection]
+min_quota = 10
+family_diversity = "prefer"
+
+[roles.manager]
+requires = ["headless", "tools", "subagents"]
+
+[roles.reviewer]
+requires = ["headless", "tools"]
+
+[roles.verifier]
+requires = ["headless", "tools"]
+
+[providers.codex]
+cli = "codex"
+
+[providers.codex.models.default]
+family = "openai"
+capabilities = ["vision"]
+
+[providers.agy]
+cli = "agy"
+
+[providers.agy.models."gemini-*-high"]
+family = "google"
+
+[providers.agy.models."claude-opus-*-high"]
+family = "anthropic"
+automatic = false
+
+[providers.claude]
+cli = "claude"
+
+[providers.claude.models.default]
+family = "anthropic"
+capabilities = ["vision"]
+
+# A paid GPU on Google Colab.
+[providers.qwarm]
+cli = "qwarm"
+automatic = false
+roles = ["manager"]
+
+[providers.qwarm.models.default]
+family = "qwen"
+capabilities = ["vision"]

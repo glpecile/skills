@@ -1,0 +1,359 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildConfig, configPath, loadConfig } from "./config.ts";
+import { probe, runProcess, type Host, type RunResult } from "./probe.ts";
+import { main } from "./providers.ts";
+import { schemaJson } from "./schema.ts";
+
+const dir = mkdtempSync(join(tmpdir(), "providers-"));
+afterAll(() => rmSync(dir, { recursive: true }));
+const defaults = readFileSync(join(import.meta.dir, "../defaults.toml"), "utf8");
+
+const exited = (code: number, stdout: string, stderr = ""): RunResult => ({ state: "exited", code, stdout, stderr });
+const ok = (stdout: string) => exited(0, stdout);
+const failed = (stderr: string) => exited(1, "", stderr);
+const lines = (...replies: unknown[]) => ok(replies.map((r) => JSON.stringify(r)).join("\n"));
+
+const codexReplies = (used: number, weekly = 10) =>
+  lines(
+    { method: "remoteControl/status/changed", params: {} },
+    { id: 4, result: { data: [{ id: "gpt-a" }, { id: "gpt-b" }] } },
+    { id: 2, result: { account: { type: "chatgpt" }, requiresOpenaiAuth: true } },
+    { id: 3, result: { rateLimits: { primary: { usedPercent: used, resetsAt: 1_800_000_000 }, secondary: { usedPercent: weekly, resetsAt: 1_800_500_000 } } } },
+  );
+const agyModels = ok("gemini-9-high\tGemini 9 (High)\ngemini-8-high\tGemini 8 (High)\nclaude-opus-9-high\tClaude Opus 9 (High)\n");
+const agyUsage = (gemini: number, other = 1) =>
+  ok(
+    JSON.stringify({
+      command: {
+        data: {
+          groups: [
+            { name: "Gemini Models", buckets: [{ remaining_fraction: gemini, reset_time: "2027-01-10T00:00:00Z" }, { remaining_fraction: 1 }] },
+            { name: "Claude and GPT models", buckets: [{ remaining_fraction: other }] },
+          ],
+        },
+      },
+    }),
+  );
+
+type Fakes = Record<string, RunResult>;
+const healthy: Fakes = {
+  "codex app-server": codexReplies(40),
+  "agy models": agyModels,
+  "agy usage --json": agyUsage(0.5),
+  "claude auth status": ok('{"loggedIn": true}'),
+  "opencode models": ok("acme/glm-9\nacme/claude-opus-9\n"),
+};
+
+function host(fakes: Fakes = {}, { missing = [] as string[], server = null as string | null } = {}) {
+  const calls: string[] = [];
+  const replies: Record<string, RunResult> = { ...healthy, ...fakes };
+  const fake: Host = {
+    which: (command) => (missing.includes(command) ? null : `/bin/${command}`),
+    run: async (argv) => {
+      const command = argv.join(" ");
+      calls.push(command);
+      return replies[command] ?? { state: "failed", reason: `unexpected command ${command}` };
+    },
+    get: async (url) => {
+      calls.push(url);
+      return server === null ? { state: "unreachable" } : { state: "ok", text: server };
+    },
+  };
+  return { fake, calls };
+}
+
+let files = 0;
+function toml(text: string): string {
+  const path = join(dir, `${files++}.toml`);
+  writeFileSync(path, text);
+  return path;
+}
+
+interface Run {
+  config?: string;
+  env?: Record<string, string>;
+  on?: ReturnType<typeof host>;
+}
+async function run(args: string, { config, env = {}, on = host() }: Run = {}) {
+  const argv = [...args.split(" "), "--json", ...(config === undefined ? [] : ["--config", toml(config)])];
+  const { code, stdout } = await main(argv, { HOME: dir, ...env }, on.fake);
+  const data = JSON.parse(stdout);
+  const names = (list: { provider: string; model: string }[] | undefined) => (list ?? []).map((p) => `${p.provider}/${p.model}`);
+  const codes: Record<string, string> = Object.fromEntries((data.excluded ?? []).map((e: { provider: string; model: string; code: string }) => [`${e.provider}/${e.model}`, e.code]));
+  return { code, data, picks: names(data.selected), codes, error: String(data.error ?? "") };
+}
+
+describe("config", () => {
+  test("without a file the public defaults apply", async () => {
+    const { code, data } = await run("list");
+    expect(code).toBe(0);
+    expect(data.config).toBeNull();
+    expect(data.selection).toEqual({ minQuota: 10, familyDiversity: "prefer" });
+    expect(data.models.map((m: { provider: string }) => m.provider)).toEqual(["codex", "agy", "agy", "claude", "qwarm"]);
+  });
+
+  test("the path follows XDG_CONFIG_HOME when it is absolute", () => {
+    expect(configPath({ HOME: "/h" })).toBe("/h/.config/providers.toml");
+    expect(configPath({ HOME: "/h", XDG_CONFIG_HOME: "/x" })).toBe("/x/providers.toml");
+    expect(configPath({ HOME: "/h", XDG_CONFIG_HOME: "x" })).toBe("/h/.config/providers.toml");
+  });
+
+  test("a broken link or a missing --config file is an error, not the defaults", () => {
+    const link = join(dir, "broken.toml");
+    symlinkSync(join(dir, "gone.toml"), link);
+    expect(() => loadConfig(link)).toThrow("cannot read it");
+    expect(() => loadConfig(join(dir, "gone.toml"), true)).toThrow("cannot read it");
+    expect(loadConfig(join(dir, "gone.toml")).path).toBeNull();
+  });
+
+  test.each([
+    ["broken TOML", "a = ", "Parse error"],
+    ["an unknown field", "[providers.codex]\nenabeld = true", "providers.codex.enabeld: unknown field"],
+    ["an unknown role", "[roles.boss]", "roles.boss: unknown field"],
+    ["a wrong type", "[selection]\nmin_quota = '10'", "selection.min_quota: expected a number"],
+    ["a number out of range", "[selection]\nmin_quota = 101", "from 0 to 100"],
+    ["an unknown CLI", "[providers.x]\ncli = 'foo'", "providers.x.cli: expected one of"],
+    ["an unknown capability", "[roles.manager]\nrequires = ['magic']", "roles.manager.requires[0]"],
+    ["a provider without a CLI", "[providers.x.models.y]\nfamily = 'z'", "providers.x.cli: required"],
+    ["a provider without models", "[providers.x]\ncli = 'codex'", "needs at least one model"],
+    ["a model without a family", "[providers.codex.models.gpt-b]", 'models."gpt-b".family: required'],
+    ["a bad provider name", "[providers.'a/b']\ncli = 'codex'", "the name must match"],
+    ["a rank for an unknown model", "[roles.manager]\nrank = ['codex/nope']", '"codex/nope" is not a configured provider'],
+  ])("rejects %s", async (_name, config, message) => {
+    const { code, error } = await run("select --role manager", { config });
+    expect(code).toBe(2);
+    expect(error).toContain(message);
+  });
+
+  test("the JSON Schema file matches the implementation", () => {
+    expect(readFileSync(join(import.meta.dir, "../providers.schema.json"), "utf8")).toBe(schemaJson());
+  });
+});
+
+describe("select", () => {
+  test("prefers another family, then the most quota left", async () => {
+    expect((await run("select --role reviewer --session-family anthropic")).picks).toEqual(["codex/default"]);
+    expect((await run("select --role reviewer --session-family openai")).picks).toEqual(["agy/gemini-9-high"]);
+    expect((await run("select --role reviewer --session-family anthropic --exclude-family openai")).picks).toEqual(["agy/gemini-9-high"]);
+  });
+
+  test("family_diversity can require or ignore another family", async () => {
+    const args = "select --role reviewer --session-family openai --exclude agy --exclude claude";
+    expect((await run(args)).picks).toEqual(["codex/default"]);
+    const strict = await run(args, { config: "[selection]\nfamily_diversity = 'require'" });
+    expect([strict.code, strict.codes["codex/default"]]).toEqual([3, "family"]);
+    const off = await run("select --role reviewer --session-family openai", { config: "[selection]\nfamily_diversity = 'off'" });
+    expect(off.picks).toEqual(["codex/default"]);
+  });
+
+  test("each role has its own rank, and rank comes before quota", async () => {
+    const config = "[roles.manager]\nrank = ['claude', 'codex']\n[roles.reviewer]\nrank = ['agy/gemini-*-high']";
+    expect((await run("select --role manager", { config })).picks).toEqual(["claude/default"]);
+    expect((await run("select --role reviewer", { config })).picks).toEqual(["agy/gemini-9-high"]);
+    expect((await run("select --role verifier", { config })).picks).toEqual(["codex/default"]);
+  });
+
+  test("several models behind one CLI have their own family, quota and rank", async () => {
+    const config = "[providers.agy.models.'claude-opus-*-high']\nautomatic = true\n[roles.manager]\nrank = ['agy/claude-opus-*-high', 'agy']";
+    const { data } = await run("select --role manager", { config });
+    expect(data.selected[0]).toMatchObject({ cli: "agy", model: "claude-opus-9-high", family: "anthropic", quota: { windows: [{ remaining: 100 }] } });
+    expect((await run("select --role manager --session-family anthropic --exclude codex", { config })).picks).toEqual(["agy/gemini-9-high"]);
+  });
+
+  test("one CLI can serve several providers", async () => {
+    const config = "[providers.acme]\ncli = 'opencode'\n[providers.acme.models.'acme/glm-9']\nfamily = 'glm'\n[providers.other]\ncli = 'opencode'\n[providers.other.models.'other/x']\nfamily = 'x'";
+    const { picks, codes } = await run("select --role manager --runner opencode", { config });
+    expect(picks).toEqual(["acme/acme/glm-9"]);
+    expect(codes["other/other/x"]).toBe("model-missing");
+  });
+
+  test("required capabilities exclude a model", async () => {
+    const { picks, codes } = await run("select --role reviewer --require vision --session-family openai");
+    expect(picks).toEqual(["claude/default"]);
+    expect(codes["agy/gemini-*-high"]).toBe("capability");
+  });
+
+  test("states stay distinct", async () => {
+    const on = host({ "codex app-server": codexReplies(95), "claude auth status": exited(1, '{"loggedIn": false}') }, { missing: ["agy"] });
+    const { code, codes, data } = await run("select --role manager", { on, config: "[providers.qwarm]\nautomatic = true" });
+    expect(code).toBe(3);
+    expect(codes).toEqual({
+      "codex/default": "exhausted",
+      "agy/gemini-*-high": "missing",
+      "agy/claude-opus-*-high": "explicit-only",
+      "claude/default": "unauthenticated",
+      "qwarm/default": "offline",
+    });
+    expect(data.retryAt).toBe("2027-01-15T08:00:00.000Z");
+  });
+
+  test("disabled models are neither selected nor probed", async () => {
+    const on = host();
+    const { codes } = await run("select --role manager", { on, config: "[providers.codex]\nenabled = false" });
+    expect(codes["codex/default"]).toBe("disabled");
+    expect(on.calls).not.toContain("codex app-server");
+    expect((await run("select --role manager --runner codex", { config: "[providers.codex]\nenabled = false" })).code).toBe(3);
+  });
+
+  test("unknown quota is usable, and comes after known quota", async () => {
+    expect((await run("select --role manager --session-family google --exclude codex")).picks).toEqual(["claude/default"]);
+    expect((await run("select --role manager --exclude codex")).picks).toEqual(["agy/gemini-9-high"]);
+  });
+
+  test("the tightest window decides, and --min-quota moves the limit but never allows zero", async () => {
+    const weekly = host({ "codex app-server": codexReplies(0, 96) });
+    expect((await run("select --role manager --runner codex", { on: weekly })).codes["codex/default"]).toBe("exhausted");
+    expect((await run("select --role manager --runner codex --min-quota 4", { on: weekly })).picks).toEqual(["codex/default"]);
+    const empty = host({ "codex app-server": codexReplies(100) });
+    expect((await run("select --role manager --runner codex --min-quota 0", { on: empty })).code).toBe(3);
+  });
+
+  test("ties resolve by name, in every config order", async () => {
+    const provider = (name: string) => `[providers.${name}]\ncli = 'claude'\n[providers.${name}.models.default]\nfamily = '${name}'\n`;
+    const off = "[providers.codex]\nenabled = false\n[providers.agy]\nenabled = false\n[providers.claude]\nenabled = false\n";
+    for (const order of [["zeta", "beta"], ["beta", "zeta"]]) {
+      const { picks, data } = await run("select --role manager", { config: off + order.map(provider).join("") });
+      expect(picks).toEqual(["beta/default"]);
+      expect(data.excluded.at(-1).reason).toContain("comes first by name");
+    }
+  });
+
+  test("--count gives one pick per family, and the session's family only when alone", async () => {
+    expect((await run("select --role reviewer --count 3")).picks).toEqual(["codex/default", "agy/gemini-9-high", "claude/default"]);
+    expect((await run("select --role reviewer --count 3 --session-family anthropic")).picks).toEqual(["codex/default", "agy/gemini-9-high"]);
+    expect((await run("select --role reviewer --count 2 --session-family anthropic --exclude codex --exclude agy")).picks).toEqual(["claude/default"]);
+  });
+
+  test("--exhausted overrides the reading and keeps the reset time", async () => {
+    const one = await run("select --role manager --exhausted codex");
+    expect([one.picks, one.codes["codex/default"]]).toEqual([["agy/gemini-9-high"], "exhausted"]);
+    const all = await run("select --role manager --exhausted codex --exhausted agy --exhausted claude");
+    expect([all.code, all.codes["claude/default"], all.data.retryAt]).toEqual([3, "exhausted", "2027-01-10T00:00:00.000Z"]);
+  });
+
+  test("says when nothing is eligible", async () => {
+    const { code, data } = await run("select --role manager --exclude codex --exclude agy --exclude claude");
+    expect([code, data.selected, data.retryAt]).toEqual([3, [], null]);
+  });
+
+  test.each([
+    ["select", "--role must be one of"],
+    ["select --role boss", 'not "boss"'],
+    ["select --role manager --runner gemini", 'unknown runner "gemini"'],
+    ["select --role manager --exclude-family claude", 'unknown family "claude"'],
+    ["select --role manager --exclude nope", 'unknown provider "nope"'],
+    ["select --role manager --count 0", "--count must be"],
+    ["select --role manager --min-quota -1", "ambiguous"],
+    ["select --role manager --nope", "--nope"],
+    ["list --role manager", "--role works only with select"],
+    ["nope", 'unknown command "nope"'],
+  ])("rejects %p", async (args, message) => {
+    const { code, error } = await run(args);
+    expect(code).toBe(2);
+    expect(error).toContain(message);
+  });
+});
+
+describe("named runners", () => {
+  test("only the named runner is probed or selected, even in the session's family", async () => {
+    const on = host();
+    const { picks, codes, data } = await run("select --role reviewer --runner claude --session-family anthropic --count 3", { on });
+    expect(picks).toEqual(["claude/default"]);
+    expect(data.exclusiveRunner).toBe("claude");
+    expect(codes["codex/default"]).toBe("not-named");
+    expect(on.calls).toEqual(["claude auth status"]);
+  });
+
+  test("never falls back when it cannot run", async () => {
+    const on = host({ "codex app-server": codexReplies(99) });
+    const { code, picks, codes } = await run("select --role manager --runner codex", { on });
+    expect([code, picks, codes["codex/default"]]).toEqual([3, [], "exhausted"]);
+  });
+
+  test("PROVIDERS_RUNNER binds every call below it", async () => {
+    const env = { PROVIDERS_RUNNER: "agy" };
+    expect((await run("select --role reviewer", { env })).picks).toEqual(["agy/gemini-9-high"]);
+    expect((await run("select --role reviewer --runner agy/claude-opus-9-high", { env })).picks).toEqual(["agy/claude-opus-9-high"]);
+    const conflict = await run("select --role reviewer --runner codex", { env });
+    expect([conflict.code, conflict.error]).toEqual([2, expect.stringContaining("conflicts with PROVIDERS_RUNNER=agy")]);
+  });
+
+  test("an explicit-only model needs its own name, not only its provider's", async () => {
+    expect((await run("select --role manager --runner agy")).picks).toEqual(["agy/gemini-9-high"]);
+    expect((await run("select --role manager --runner agy/claude-opus-*-high")).picks).toEqual(["agy/claude-opus-9-high"]);
+    expect((await run("select --role manager --runner agy/gemini-8-high")).picks).toEqual(["agy/gemini-8-high"]);
+    expect((await run("select --role manager --runner agy/gemini-7-high")).codes["agy/gemini-*-high"]).toBe("model-missing");
+  });
+
+  test("automatic selection never contacts qwarm, and naming it selects it while off", async () => {
+    const on = host();
+    const automatic = await run("select --role manager", { on });
+    expect(automatic.codes["qwarm/default"]).toBe("explicit-only");
+    expect(on.calls.some((c) => c.includes("8080"))).toBe(false);
+
+    const named = host();
+    const { picks, data } = await run("select --role manager --runner qwarm", { on: named });
+    expect(picks).toEqual(["qwarm/default"]);
+    expect(data.selected[0].reasons.join()).toContain("the run starts it");
+    expect(named.calls).toEqual(["http://127.0.0.1:8080/v1/models"]);
+    expect((await run("select --role reviewer --runner qwarm")).codes["qwarm/default"]).toBe("role");
+  });
+});
+
+describe("probes", () => {
+  const state = async (cli: Parameters<typeof probe>[0], fakes: Fakes, server: string | null = null) => probe(cli, host(fakes, { server }).fake);
+
+  test("codex: signed out, partial replies and an old version", async () => {
+    const account = (value: unknown, needsAuth = true) => ({ id: 2, result: { account: value, requiresOpenaiAuth: needsAuth } });
+    expect(await state("codex", { "codex app-server": lines(account(null)) })).toEqual({ state: "unauthenticated" });
+    expect(await state("codex", { "codex app-server": { state: "timeout", stdout: JSON.stringify(account({})) } })).toMatchObject({ state: "ready", models: null, quota: { state: "unknown" } });
+    expect(await state("codex", { "codex app-server": failed("no such command"), "codex login status": ok("") })).toMatchObject({ state: "ready", quota: { state: "unknown" } });
+    expect(await state("codex", { "codex app-server": failed("no such command"), "codex login status": failed("") })).toEqual({ state: "unauthenticated" });
+  });
+
+  test("agy: signed out, broken list, broken usage", async () => {
+    expect(await state("agy", { "agy models": failed("Error: Please sign in to view available models.") })).toEqual({ state: "unauthenticated" });
+    expect(await state("agy", { "agy models": ok("<html>") })).toMatchObject({ state: "unavailable" });
+    for (const usage of [ok("{"), ok('{"command": {"data": {"groups": [{"name": 1}]}}}'), failed("boom"), { state: "timeout", stdout: "" } as const]) {
+      expect(await state("agy", { "agy usage --json": usage })).toMatchObject({ state: "ready", models: [{ id: "gemini-9-high", quota: { state: "unknown" } }, {}, {}] });
+    }
+  });
+
+  test.each(["claude", "opencode", "codex", "agy"] as const)("%s: a timeout or malformed output is unavailable", async (cli) => {
+    const commands = ["claude auth status", "opencode models", "codex app-server", "codex login status", "agy models"];
+    const all = (result: RunResult) => Object.fromEntries(commands.map((c) => [c, result]));
+    expect(await state(cli, all({ state: "timeout", stdout: "" }))).toMatchObject({ state: "unavailable", reason: expect.stringContaining("timed out") });
+    expect(await state(cli, all({ state: "failed", reason: "EACCES" }))).toMatchObject({ state: "unavailable" });
+    if (cli !== "codex") expect(await state(cli, all(ok("\u0000 garbage")))).toMatchObject({ state: "unavailable" });
+  });
+
+  test("qwarm: off, on, and another program on its port", async () => {
+    expect(await state("qwarm", {})).toMatchObject({ state: "offline" });
+    expect(await state("qwarm", {}, '{"data": [{"id": "qwen4-35b"}]}')).toMatchObject({ state: "ready" });
+    expect(await state("qwarm", {}, "<html>")).toMatchObject({ state: "unavailable" });
+  });
+
+  test("runProcess: output, exit code, missing program, timeout and a kept-open server", async () => {
+    expect(await runProcess(["sh", "-c", "echo out; echo err >&2; exit 3"], 5_000)).toEqual({ state: "exited", code: 3, stdout: "out\n", stderr: "err\n" });
+    expect(await runProcess(["/no/such/program"], 5_000)).toMatchObject({ state: "failed" });
+    expect(await runProcess(["sh", "-c", "echo partial; sleep 2 & wait"], 300)).toEqual({ state: "timeout", stdout: "partial\n" });
+    expect(await runProcess(["cat"], 5_000, { input: "ready\n", until: (out) => out.includes("ready") })).toMatchObject({ state: "exited", stdout: "ready\n" });
+  });
+});
+
+test("doctor reports each state and list runs no CLI", async () => {
+  const on = host({ "codex app-server": codexReplies(95) });
+  const { code, data } = await run("doctor", { on });
+  expect(code).toBe(0);
+  expect(data.models.map((m: { state: string }) => m.state)).toEqual(["exhausted", "available", "available", "available", "offline"]);
+  const quiet = host();
+  await run("list", { on: quiet });
+  expect(quiet.calls).toEqual([]);
+});
+
+test("the defaults are valid on their own", () => {
+  expect(buildConfig(defaults, null).models.length).toBeGreaterThan(0);
+});
