@@ -1,6 +1,7 @@
 ---
 name: arena
 description: Review a diff or PR. Use when the user asks for an arena review or another skill calls arena.
+compatibility: Seats on other models need the providers skill, Bun, and at least one signed-in CLI (codex, agy or claude). Without them the arena runs the other seats.
 argument-hint: "[light] [PR or branch] [+seat] [-seat] [+<skill>]"
 ---
 
@@ -16,9 +17,10 @@ The caller gives these. When the user calls arena, take the PR of the current br
 - **Skill.** The caller's name, for the log. `arena` when the user calls it.
 - **Base.** Optional. The head that the last round reviewed.
 - **Seats.** Optional. Extra seats the caller adds, each with how it runs and its findings file, and default seats it turns off. In the arguments (from the user or a caller):
-  - `-<seat>` turns a seat off, for example `-codex`. `+<seat>` turns a seat on when its skill or tool is there, even when its "When" is false, for example `+codex` on a small diff.
+  - `-<seat>` turns a seat off, for example `-codex`. `+<seat>` turns a seat on when its skill or tool is there, even when its "When" is false, for example `+codex` on a small diff. The seats on other models are named after their provider: `codex`, `agy`, `claude`.
   - `+<skill>` adds the seats that skill defines for an arena, with its seats turned off. Read that skill's `SKILL.md` and take its arena seats as written, for example `/arena 123 +team-review -codex`. The skill is not installed → skip it and say so in one line.
   - A word wins over a caller default: the caller's `+codex` turns on a seat it turned off.
+- **Runner.** Optional. The only AI runner the caller allows. Every seat on another model stays within it.
 - **Question.** Optional. A question that every seat answers in place of a general review, for example "what can this change break?".
 - **Wide.** The caller says the change is big or wide, or the diff has more than 400 changed lines or more than 10 files.
 

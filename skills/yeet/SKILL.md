@@ -1,7 +1,7 @@
 ---
 name: yeet
 description: Review and ship scoped changes. Use when the user says "yeet" or asks to review and ship.
-compatibility: Requires arena, shush, git and GitHub CLI gh. Full review and independent reinspection need a subagent tool. Light UI reviews require ui-review, find-animation-opportunities, review-animations and break-ui, plus animate for accepted motion work. yeet send needs the selected CLI (codex, agy, claude or qwarm). Uses the harness's built-in review skill (code-review in Claude Code) when one exists.
+compatibility: Requires arena, shush, git and GitHub CLI gh. Full review and independent reinspection need a subagent tool. Light UI reviews require ui-review, find-animation-opportunities, review-animations and break-ui, plus animate for accepted motion work. yeet send needs one signed-in CLI (codex, agy, claude, opencode or qwarm), and the providers skill with Bun to pick it. Uses the harness's built-in review skill (code-review in Claude Code) when one exists.
 ---
 
 # Yeet
@@ -16,7 +16,8 @@ and stop here. Only the recipient runs the remaining steps.
 A named runner is exclusive. `yeet send with qwarm` means qwarm owns
 the whole handoff, including reviews, retries and follow-ups. Never start
 Claude, Codex, Gemini or another runner alongside it or as a fallback
-without explicit user approval. Pass this restriction to the recipient.
+without explicit user approval. Pass this restriction to the recipient, and
+to `arena` as its runner.
 
 ## Dependencies
 

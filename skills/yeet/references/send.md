@@ -8,27 +8,37 @@ new session keeps this session's context and quota out of the review.
 
 1. Do the task until you would report it done, with its proof. Commit only if
    the task asked for it.
-2. Resolve the runner **before** checking quotas.
+2. Resolve the runner with the `providers` skill. It is the only place that
+   ranks runners and reads logins and quotas. `<skills dir>` is the folder that
+   holds this skill's folder:
+
+   ```sh
+   bun "<skills dir>/providers/scripts/providers.ts" select --role manager --session-family <the family of the model you are> --json
+   ```
 
    - **Named runner.** Treat `send X`, `send with X` and `send using X`
-     alike. Use only X, even in the same model family. Skip other runners'
-     quota checks. Carry this choice through review seats, fixes, retries
-     and later additions to this task. If X is unavailable, out of quota
+     alike, and add `--runner X`. When the user names a model or a family
+     ("Gemini"), take its provider from `providers.ts list`. Use only X, even
+     in the same model family. Carry this choice through review seats, fixes,
+     retries and later additions to this task. If X is unavailable, out of quota
      or cannot satisfy a required step, report the blocker and ask before
      using any other runner. Only an explicit fallback from the user
      authorizes a switch.
    - **Example.** For `yeet send with qwarm`, run one qwarm worker as
      the shipping owner. Never put Claude in charge and give qwarm a
      supporting review. Do not launch a second CLI to supervise qwarm.
-   - **No named runner.** Choose among `codex` (GPT), `agy` (Gemini)
-     and `claude` (Claude). Exclude runners that ran out during this send.
-     Prefer another family with the most quota left. An unknown balance
-     ranks below a known balance. If only your family qualifies, use it
-     and tell the user. If all are out, wait for the earliest reset and
-     retry. In Claude Code, use a one-shot `CronCreate` for the wake-up.
-
-   - For automatic selection, the quota check is in the arena skill's `references/quota.md`. `claude`
-     has no quota command, so it passes with no number.
+   - **No named runner.** Add `--exhausted <provider>` for each runner that ran
+     out during this send. Use `selected[0]`. If it is in your own family, tell
+     the user.
+   - **Exit 3.** Nothing is eligible. With a named runner, report its reason
+     from `excluded` and ask. Without one, wait until `retryAt` and run the
+     select again with no `--exhausted`. In Claude Code, use a one-shot `CronCreate` for the wake-up.
+     No `retryAt` → report the reasons and stop.
+   - **Exit 2.** Show the error and stop.
+   - **No script or no `bun`.** With a named runner, go on: its CLI reports a
+     missing login or quota itself. Without one, do not pick by hand. Stop and
+     give the fix: `npx skills add glpecile/skills --skill providers`, and Bun
+     from https://bun.sh.
    - If your earlier send of the same scope still runs, stop it, because two
      runs would push the same branch. Do not inspect what it left: the new run
      does that in step 1 of yeet.
@@ -37,21 +47,24 @@ new session keeps this session's context and quota out of the review.
    user's request in their words, what changed and why, the proof you have,
    and what yeet must not touch. State the mode and any runner restriction in the brief. For a named
    runner, explicitly prohibit other AI runners and model families, including
-   optional arena seats. Keep required reviews within that runner.
+   optional arena seats. Tell it to pass `--runner X` on every providers call.
+   Keep required reviews within that runner.
    Quote the original request as context only. End with "Run yeet light
    on this scope" for light or "Run yeet on this scope" otherwise.
    The recipient owns shipping and must never send again.
 4. Start it from the repo with Bash `run_in_background: true`, writing to
-   `OUT=<scratchpad>/yeet-send.md`:
+   `OUT=<scratchpad>/yeet-send.md`. Use the command for the pick's `cli`, with
+   its `model`. When the model is `default`, leave the model flag out. For a
+   named runner, set `PROVIDERS_RUNNER=X` on the command, so every providers
+   call below it stays on X:
    - qwarm (explicit only): read the installed qwarm skill and follow its
      setup and data-sharing rules. Include absolute paths to the yeet,
      arena and shush skills in the brief. Run `qwarm "$brief" > "$OUT" 2>&1`
      with the entire brief as one argument. Check the worker report and
      the actual PR state. Only one worker may publish.
-   - codex: `codex exec -s danger-full-access -C <repo> -o "$OUT" "<brief>"`
-   - agy: `agy --log-file "$LOG" --dangerously-skip-permissions --model <Gemini model from quota.md> -p "<brief> The skills are not installed for agy: read <skills dir>/yeet/SKILL.md and follow it. When it names another skill, read <skills dir>/<name>/SKILL.md." > "$OUT" & p=$!`,
-     where `<skills dir>` is the folder that holds this skill's folder and
-     `LOG=<scratchpad>/yeet-send-agy.log`. In the same Bash command, watch the
+   - codex: `codex exec -s danger-full-access -C <repo> [-m <model>] -o "$OUT" "<brief>"`
+   - agy: `agy --log-file "$LOG" --dangerously-skip-permissions --model <model> -p "<brief> The skills are not installed for agy: read <skills dir>/yeet/SKILL.md and follow it. When it names another skill, read <skills dir>/<name>/SKILL.md." > "$OUT" & p=$!`,
+     where `LOG=<scratchpad>/yeet-send-agy.log`. In the same Bash command, watch the
      log, because an agy whose subagents hit the quota waits for them forever:
 
      ```sh
@@ -61,11 +74,12 @@ new session keeps this session's context and quota out of the review.
      done
      wait $p
      ```
-   - claude: `claude -p --permission-mode bypassPermissions "<brief>" > "$OUT"`
+   - claude: `claude -p --permission-mode bypassPermissions [--model <model>] "<brief>" > "$OUT"`
+   - opencode: `opencode run --auto -m <model> "<brief>" > "$OUT" 2>&1`
 
    The selected runner has the same scoped shipping authority as yeet.
 5. Report the task's result, the runner, why you picked it (the user's words or
-   the quota numbers), and `$OUT`. Do not edit the scoped files while it runs.
+   the pick's `reasons`), and `$OUT`. Do not edit the scoped files while it runs.
 6. If a named runner hits a quota or cannot finish, keep the report and
    follow the named-runner rule in step 2. Never rotate automatically.
    For a completed handoff, verify the PR and merge and report the score.
