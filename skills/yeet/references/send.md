@@ -1,6 +1,6 @@
 # yeet send
 
-`yeet send` or `yeet light send`, said with the task or later, means: finish the task, then hand
+`yeet send`, `yeet light send` or `yeet yolo send`, said with the task or later, means: finish the task, then hand
 the yeet to a new session, on another model family unless the user names the
 runner. Do not run the yeet here.
 Why: the model that wrote the code reviews it with the same blind spots, and a
@@ -49,8 +49,9 @@ new session keeps this session's context and quota out of the review.
    optional arena seats. Tell it to pass `--runner X` on every providers call.
    Keep required reviews within that runner.
    Quote the original request as context only. End with "Run yeet light
-   on this scope" for light or "Run yeet on this scope" otherwise.
-   The recipient owns shipping and must never send again. Add: "If your CLI does
+   on this scope" for light, "Run yeet yolo on this scope" for yolo, or "Run yeet
+   on this scope" otherwise.
+   The recipient owns shipping, loops until the request is merged, and must never send again. Add: "If your CLI does
    not have a skill, read `<skills dir>/<name>/SKILL.md` and follow it", with the
    absolute path of `<skills dir>`.
 4. Save the brief as `<scratchpad>/yeet-brief.md` and the output of the select as
@@ -72,7 +73,7 @@ new session keeps this session's context and quota out of the review.
    the pick's `reasons`), and `$OUT`. Do not edit the scoped files while it runs.
 6. If a named runner hits a quota or cannot finish, keep the report and
    follow the named-runner rule in step 2. Never rotate automatically.
-   For a completed handoff, verify the PR and merge and report the score.
+   For a completed handoff, verify the PR and merge and report the findings and QA results.
    Use the following retry logic only for automatic selection:
 
    ```
@@ -81,7 +82,7 @@ new session keeps this session's context and quota out of the review.
    │         to wait or to switch. Tell the user about the swap or the wait in
    │         one line.
    └── No → Does `$OUT` show a PR and its merge?
-       ├── Yes → give its final response: the score, the PR link and the merge
+       ├── Yes → give its final response: the findings, the PR link and the merge
        │         status.
        └── No → report the blocker.
    ```
