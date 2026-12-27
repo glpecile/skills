@@ -20,7 +20,7 @@ Emil Kowalski's skills install as `<name>` from `emilkowalski/skills` or as `emi
 
 | Seat | When | How |
 |---|---|---|
-| correctness | always | `code-review` (Skill) in this session, with `medium <PR number>`, or `medium` for a local diff. Always pass the level: without one, the skill uses the last level that the user typed. Never pass `--fix` or `--comment`. Do not call `ReportFindings`, even when its instructions say so. Write its findings to `$RUN/code-review.json`. No built-in review skill → a read-only subagent that reviews correctness and security only. |
+| correctness | always | `code-review` (Skill) in this session, with `high <PR number>`, or `high` for a local diff. Always pass the level: without one, the skill uses the last level that the user typed. Never pass `--fix` or `--comment`. Do not call `ReportFindings`, even when its instructions say so. Write its findings to `$RUN/code-review.json`. No built-in review skill → a read-only subagent that reviews correctness and security only. |
 | complexity | `ponytail-review` is installed | Lens: over-engineering only. |
 | react | the diff changes a `.tsx` or `.jsx` file or a `use*.ts` hook, and `react-taste` is installed | Lens: the code the diff adds or changes, against every rule. `high` when the quoted lines lose user data, `medium` when they show another real bug (a stale value, a double fetch, a race), else `minor`. |
 | ui | the diff changes web or React Native UI (components, styles, templates), and `ui-review` is installed | Lens. Skip ui and motion for game engines, canvas, shaders and other non-DOM UI, where their rules misfire. |
