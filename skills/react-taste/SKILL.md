@@ -175,10 +175,20 @@ section behind the whole screen.
 
 - Wrap each independently fetched section in its own Suspense and error
   boundary, so one failed source hides one section, not the screen.
+- Two `useSuspenseQuery` calls in one component run in series, because the
+  first one suspends before the second one starts. Use `useSuspenseQueries`,
+  unless the second query needs the result of the first.
+- A child's query does not start while its parent suspends. If the child's
+  query key is known earlier, prefetch it in the route loader, or with
+  `usePrefetchQuery` above the parent's Suspense boundary.
 - A skeleton keeps the frame of the resolved layout, so text and controls do
   not move when the data lands.
 - Content stays mounted through a refetch, a pull-to-refresh, or a failed
   refresh. Show the refresh error next to the content.
+- A new query key suspends again and shows the fallback. To keep the old
+  content, set the state behind the key in `startTransition`, or pass the
+  key through `useDeferredValue` (18+) when the input must update at once,
+  as in a search field.
 - An empty list is a success with its own empty state. A disabled query is not
   loading. Never test for loading to show "no results".
 - Aggregate status across several sources, and mutation progress, can still
