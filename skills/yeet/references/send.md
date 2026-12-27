@@ -94,26 +94,38 @@ earlier run.
 6. Collect in one call when the notification arrives:
 
    ```sh
-   tail -c 3000 "$OUT"; gh pr view <PR or branch> --json url,state,mergeCommit
+   tail -c 3000 "$OUT" "<output file of the background task>"
+   git log -3 --format='%h %cr %s'; git status --short | head; ls -l "<scratchpad>/yeet-report.md"
+   gh pr view <PR or branch> --json url,state,mergeCommit,autoMergeRequest
    ```
+
+   Some CLIs write a quota or login error only to the output of the task, and
+   write `$OUT` only at the end.
 
    ```
    Is the PR merged?
    ├── Yes → give the recipient's answer to the user, with the PR link.
-   └── No → Did the quota run out (`STOPPED: quota`, or a usage limit error)?
-       ├── Yes → Did the user name the runner?
-       │   ├── Yes → report it and ask, as in the named-runner rule in step 2.
-       │   └── No  → send again at once: step 2 with `--exhausted`, then steps 4
-       │             to 6 with a new `$OUT`. Tell the user about the swap or the
-       │             wait in one line.
-       └── No → Does it need something that only a person can give?
-           ├── Yes → ask the user for that one thing. Send again with the answer.
-           └── No  → send again on the same runner, from step 4 with a new `$OUT`.
+   └── No → Is it in a merge queue or on auto-merge?
+       ├── Yes → do not send again. Wait for the checks, then collect again.
+       └── No → Did the quota run out (`STOPPED: quota`, or a usage limit error)?
+           ├── Yes → Did the user name the runner?
+           │   ├── Yes → report it and ask, as in the named-runner rule in step 2.
+           │   └── No  → send again at once: step 2 with `--exhausted`, then steps 4
+           │             to 6 with a new `$OUT`. Tell the user about the swap or the
+           │             wait in one line.
+           └── No → Does it need something that only a person can give?
+               ├── Yes → ask the user for that one thing. Send again with the answer.
+               └── No → Did this run make progress (a new commit, edit, push or
+                   │    report entry since its launch)?
+                   ├── Yes → send again on the same runner, from step 4 with a new `$OUT`.
+                   └── No  → Did the user name the runner?
+                       ├── Yes → report the error and ask.
+                       └── No  → step 2 with `--exclude <provider>` for each runner that
+                                 made no progress, then steps 4 to 6 with a new `$OUT`.
    ```
 
    To send again, append to the same brief: the paths of the old `$OUT`,
-   `yeet-report.md` and the output file of its background Bash task (some CLIs write
-   `$OUT` only at the end), and "The last run stopped partway. Its fixes can be
+   `yeet-report.md` and the output file of its background Bash task, and "The last run stopped partway. Its fixes can be
    uncommitted, committed or already in a PR. Read its report and continue from
    there." The new run reads the leftovers and fixes the blocker. You do not read
    the diff, the code or the logs, and you do not fix the blocker here.
