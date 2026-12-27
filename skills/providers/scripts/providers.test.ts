@@ -420,6 +420,11 @@ describe("launch commands", () => {
     }
   });
 
+  test("read-only claude and opencode ignore the settings of the repo", () => {
+    expect(launchCommand("claude", "reviewer", "m", null)).toContain("--setting-sources user");
+    expect(launchCommand("opencode", "reviewer", "m", null)).toContain("OPENCODE_DISABLE_PROJECT_CONFIG=1");
+  });
+
   test("agy ignores the quota line of an earlier run", async () => {
     program("agy", "/bin/sleep 0.3; echo answer");
     const out = join(dir, "again");
