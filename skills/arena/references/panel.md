@@ -62,10 +62,10 @@ Make the folder `$RUN/outside`, because each `.json` directly in `$RUN` is a fin
 4. **Run.** For pick `<i>`, with absolute paths:
 
    ```sh
-   cd <checkout> && PROMPT_FILE="$RUN/outside/prompt.md" OUT_FILE="$RUN/outside/<provider>.md" bash -c "$(jq -r '.selected[<i>].command' "$RUN/outside/picks.json")"
+   cd <checkout> && PROMPT_FILE="$RUN/outside/prompt.md" OUT_FILE="$RUN/outside/<provider>-<i>.md" bash -c "$(jq -r '.selected[<i>].command' "$RUN/outside/picks.json")"
    ```
 
-Turn each answer into `$RUN/<provider>.json` yourself, quote by quote. When every outside seat is done, remove `$RUN/wt` and the `arena-<n>` branch if this run created them. Remove temporary files and directories these seats created, including those outside `$RUN`. Keep findings and evidence for the caller. If a tool created a stash, verify ownership and drop it only if its contents are preserved or disposable. Leave unrelated or uncertain stashes alone.
+Turn each answer into `$RUN/<provider>-<i>.json` yourself, quote by quote. When every outside seat and every verifier is done, remove `$RUN/wt` and the `arena-<n>` branch if this run created them. Remove temporary files and directories these seats created, including those outside `$RUN`. Keep findings and evidence for the caller. If a tool created a stash, verify ownership and drop it only if its contents are preserved or disposable. Leave unrelated or uncertain stashes alone.
 
 **Dispatch.** Send every subagent seat in one message with `run_in_background: true`, and start the commands of the other-model seats. Then run the in-session seats here while they work: correctness, and each caller seat that must run in session. Why: a subagent has no `Agent` tool, so a review skill that dispatches its own agents falls back to one inline pass in a subagent, with no warning.
 
