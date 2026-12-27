@@ -1,6 +1,6 @@
 # Arena experiments: handoff
 
-Goal: make `yeet` and `yeet send` use fewer tokens and still find the same problems. Arena is the main cost of a full yeet, so all the experiments are about arena. They ran on 2026-12-26 with Claude Opus 5.6 agents.
+Goal: make `yeet` and `yeet send` use fewer tokens and still find the same problems. Arena is the main cost of a full yeet, so all the experiments are about arena. They ran on 2026-12-26 and 2026-12-27 with Claude Opus 5.6 agents.
 
 ## Results
 
@@ -8,7 +8,7 @@ Goal: make `yeet` and `yeet send` use fewer tokens and still find the same probl
 |---|---|---|---|---|---|
 | [Verifiers](./verifiers) | One verifier per findings file | One verifier for all files, up to 20 findings | Same: 25 of 25 verdicts correct | 667k → 251k | Yes, `47c085b` |
 | [Lens seats](./seats) | Five reviewers, one per skill | One reviewer that takes the five skills in turn | Same: 28 of 28 seeded problems | 470k → 232k | Yes, for diffs that are not wide |
-| [Correctness seat](./correctness) | `code-review` with the last level that the user typed | `code-review medium` | `medium` and `high`: 34 of 34 major bugs. `low`: 33 of 34 | `high` 217k, `medium` 180k, `low` 105k | Yes, `2b2a062` |
+| [Correctness seat](./correctness) | `code-review` with the last level that the user typed | `code-review high` | Real major bugs in 9 runs: `high` 104, `medium` 81 | `high` 461k, `medium` 339k per run | Yes, `0023892`. It replaces `medium` from `2b2a062` |
 
 Tokens are weighted: input 1, output 5, cache read 0.1, cache write 1.25.
 
@@ -41,6 +41,27 @@ No setup flagged an allowed pattern. One reviewer also writes fewer duplicates, 
 
 ### Correctness seat
 
+Arena uses `high`. Two tests led to this. The first had too few bugs to separate `medium` from `high`, and arena used `medium` for one day.
+
+#### Second test: `medium` against `high`
+
+Three real diffs, three runs per cell. The reviewers could only read. One blind verifier per diff got all findings in one shuffled list with no level names, grouped the duplicates, and checked each claim against the code. The rule was set before the runs: `high` wins only with at least 10% more real major bugs in total, and at least as many on each diff.
+
+| Diff | Added lines | Level | Real major bugs per run | Tokens per run | Time per run |
+|---|---|---|---|---|---|
+| `providers`, with 9 seeds | 1,893 | `medium` | 11, 10, 13 | 299k, 240k, 298k | 140s, 105s, 158s |
+| | | `high` | 14, 14, 12 | 385k, 349k, 369k | 186s, 197s, 189s |
+| [hachikuji](https://github.com/glpecile/hachikuji) `cf3c201`, Rust and zsh | 2,986 | `medium` | 14, 10, 14 | 337k, 165k, 330k | 238s, 154s, 236s |
+| | | `high` | 16, 18, 19 | 467k, 464k, 388k | 347s, 376s, 317s |
+| [shinobu](https://github.com/glpecile/shinobu) `126d9e5`, React Native | 1,253 | `medium` | 4, 2, 3 | 535k, 407k, 441k | 161s, 165s, 161s |
+| | | `high` | 4, 3, 4 | 524k, 637k, 567k | 229s, 233s, 229s |
+| Total | | `medium` | 81 | 3,051k | |
+| | | `high` | 104 | 4,151k | |
+
+`high` found 28% more real major bugs for 36% more tokens and 52% more time. A permutation test inside each diff gives p = 0.003. The verifiers marked no finding as false, so `high` did not add noise. The gain is largest on the largest diff.
+
+#### First test: `low`, `medium` and `high`
+
 The test uses the two diffs of the other experiments: the React feature (12 behavior bugs, 9 major) and `skills/providers` (9 bugs, 8 major). Each cell has two runs.
 
 | Diff | Level | Major bugs | All bugs | Findings | Tokens | Time |
@@ -52,7 +73,7 @@ The test uses the two diffs of the other experiments: the React feature (12 beha
 | `providers` | `medium` | 8/8, 8/8 | 8/9, 8/9 | 12, 15 | 241k, 241k | 268s, 172s |
 | `providers` | `high` | 8/8, 8/8 | 8/9, 8/9 | 17, 13 | 280k, 290k | 238s, 224s |
 
-`low` missed one major bug in one run: a click on a row of the quick switcher does nothing. It also reports about half of the findings that nobody seeded. `medium` is the cheapest level that missed no major bug, so arena uses it. No report has the minor bug that a percentage rounds up. The transcripts show that some sessions saw it, and `code-review` leaves minor findings out by default.
+`low` missed one major bug in one run: a click on a row of the quick switcher does nothing. It also reports about half of the findings that nobody seeded. `medium` was the cheapest level that missed no seeded major bug. No report has the minor bug that a percentage rounds up. The transcripts show that some sessions saw it, and `code-review` leaves minor findings out by default.
 
 The reports on `providers` also have findings that nobody seeded. Each one was tested on the real code and the installed CLIs:
 
@@ -68,12 +89,14 @@ A third `medium` run on the React diff, with the read-only `run.sh`, found 12/12
 
 ## What the results do not prove
 
-- Each setup has one or two runs. A difference of 2 or 3 problems between setups is noise.
+- Each setup of the verifiers and the lens seats has one or two runs. A difference of 2 or 3 problems between setups is noise.
 - The verdicts and the seeds are at the ceiling. They show that the cheap setup is not clearly worse. They cannot show a small loss.
 - The React diff has 375 lines. Nobody tested one reviewer on a wide diff, so arena still uses one reviewer per lens above 400 lines or 10 files.
 - The 24 other problems come from the same runs that they score. A problem that every run missed is not in the list.
 - A usage limit stopped the seat runs, and some reviewers resumed later. The merged setups resumed more often, so their real cost can be a little lower than the table says.
-- `high` found more unseeded real bugs than `medium` on `providers`: 12 against 8 in two runs each. Two runs are too few to know if that is noise. Nobody tested the unseeded findings on the React diff.
+- `high` found more unseeded real bugs than `medium` on `providers`: 12 against 8 in two runs each. The second test confirmed it. Nobody tested the unseeded findings on the React diff.
+- In the second test, a verifier can call a real bug `major` too easily. The same verdict counts for both levels, so this changes the totals more than the difference.
+- The second test has no small diff. On the 375-line React diff of the first test, both levels found all 9 seeded major bugs, and `high` used 25% more tokens.
 - The correctness runs were separate sessions with an empty context. In arena the seat runs in the user's session, so it also pays to read that context.
 - Nobody measured a complete yeet or a complete `yeet send` after the changes.
 
@@ -114,6 +137,7 @@ Cost, for the verifiers and the lens seats: `python3 cost.py <setup>=<agent id>,
 - **The scorer matches text.** It said that one run missed a major, but the finding was there in other words. Read each miss by hand before you believe it, then fix the pattern in `truth.py`.
 - **It also matches too much.** `resetsAt: null` counted as the wrong-reset bug, and "Later" counted as "late". Read the hits too, not only the misses.
 - **Headless reviews run real commands.** `--allowedTools` adds permissions and does not remove the ones that the user's settings give. In the first runs, a reviewer ran `qwarm --help`, and that command started a paid GPU server. It was stopped, and no session stayed open. Others called `codex` and `agy`. `run.sh` now uses `--permission-mode dontAsk` and allows only file reads and four git commands.
+- **A limit looks like a result.** At the usage limit, `claude -p` exits 0 and writes the limit message as the review. 15 of 24 runs stopped that way. `run.sh` now fails and keeps no result file.
 - **Quota.** 16 reviewers at the same time used up a 5-hour limit. Start four to six at a time. A stopped agent can resume with its context.
 - **A fix in a finding can be wrong.** Four reviews proposed `--mode plan` for agy. In a test, that mode cut off the answer. Run the fix before you ship it.
 
