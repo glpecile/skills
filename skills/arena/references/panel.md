@@ -73,10 +73,10 @@ Turn each answer into `$RUN/<provider>.json` yourself, quote by quote. When ever
 
 Wait for every seat. A seat that wrote no file after its agent stopped is a dropout.
 
-**Settled first.** Before you verify, drop a finding as `dropped: settled` when a row of this target has its `file`, a `line` within 3, an outcome `pushed-back`, `rejected` or `dropped: …`, and those lines did not change since that row's head. For a PR, read the file's patch in `gh api repos/O/R/compare/<row head>...<head> --jq '.files[] | select(.filename == "<file>") | .patch'`. For a local diff, `git diff <row head> -- <file>`. Find the rows:
+**Settled first.** Before you verify, drop a finding as `dropped: settled` when a row of this target has its `file`, a `line` within 3, an outcome `pushed-back`, `deferred`, `rejected` or `dropped: …`, and those lines did not change since that row's head. For a PR, read the file's patch in `gh api repos/O/R/compare/<row head>...<head> --jq '.files[] | select(.filename == "<file>") | .patch'`. For a local diff, `git diff <row head> -- <file>`. Find the rows:
 
 ```sh
-jq -sc --arg repo O/R --arg key <PR number or branch> --arg file <file> --argjson line <line> 'map(select(.repo == $repo and ((.pr // .branch) | tostring) == $key and .file == $file and (.outcome == "pushed-back" or .outcome == "rejected" or (.outcome | startswith("dropped"))) and (((.line | tonumber? // -99) - $line) as $d | $d <= 3 and $d >= -3)))' "$LOG"
+jq -sc --arg repo O/R --arg key <PR number or branch> --arg file <file> --argjson line <line> 'map(select(.repo == $repo and ((.pr // .branch) | tostring) == $key and .file == $file and (.outcome == "pushed-back" or .outcome == "deferred" or .outcome == "rejected" or (.outcome | startswith("dropped"))) and (((.line | tonumber? // -99) - $line) as $d | $d <= 3 and $d >= -3)))' "$LOG"
 ```
 
 Why: the user or the author already answered it, and asking again costs a fix check or a round.
@@ -122,7 +122,7 @@ In the table, kept rows come first, by tier, then dropped rows:
 | 1 | medium | `src/a/Form.tsx:42` | code-review + react | Name says list, holds one item | REAL |
 | 2 | minor | `src/a/useA.ts:10` | react | `useEffect` derives state | dropped: settled |
 
-With no findings, write `No findings.` in place of the table. The caller turns `REAL` into its own outcome (`posted`, `fixed`, `pushed-back`) and logs each row.
+With no findings, write `No findings.` in place of the table. The caller turns `REAL` into its own outcome (`posted`, `fixed`, `deferred`, `pushed-back`) and logs each row.
 
 ## 6. Log
 
@@ -135,8 +135,8 @@ jq -nc --arg skill <skill> --arg repo O/R --argjson pr <n or null> --arg branch 
 
 - `rule` is a short kebab name for the pattern, not the instance: `useeffect-derives-state`, not `form-line-42`. List the names in use first (`jq -r .rule "$LOG" | sort -u`) and reuse the name of the same pattern. Why: section 1 counts by name, and two names for one pattern hide its count.
 - `source` is the `Source` cell, unless the caller sets its own.
-- `outcome` is `posted`, `fixed`, `rejected` (the author's reason held), `pushed-back` (the user kept the code), `reverted`, `repeat`, `declined`, `clean` or `dropped: <reason>`. A round with no rows logs one row with `rule` `clean-pass` and `outcome` `clean`, so the next round finds its head.
-- `note` is empty, except on `rejected` and `pushed-back`: the reason in 120 characters or fewer.
+- `outcome` is `posted`, `fixed`, `rejected` (the author's reason held), `pushed-back` (the user kept the code), `deferred` (real, and left for later), `reverted`, `repeat`, `declined`, `clean` or `dropped: <reason>`. A round with no rows logs one row with `rule` `clean-pass` and `outcome` `clean`, so the next round finds its head.
+- `note` is empty, except on `rejected`, `pushed-back` and `deferred`: the reason in 120 characters or fewer.
 - A caller can add fields of its own. It never renames these.
 
 ## Question mode

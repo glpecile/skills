@@ -271,8 +271,9 @@ permissions or data integrity?
 - **Another round in full.** Run arena on the updated full scoped diff, with no
   base (the fixes are not committed yet), and include the disposition of
   earlier findings.
-- **Log in full.** Log each row of each round with the arena log line: `fixed`, or
-  `pushed-back` with its written reason for a deferred or rejected finding.
+- **Log in full.** Log each row of each round with the arena log line: `fixed`,
+  `deferred` for one left for later, or `pushed-back` for one you refuse. The
+  last two take a written reason.
 
 ### Final QA before publishing
 
