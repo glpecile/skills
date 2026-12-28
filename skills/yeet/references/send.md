@@ -11,8 +11,11 @@ context of the send. So after the task, a send takes three calls: prepare, launc
 and collect. The recipient does the rest: reviews, QA, fixes, CI and leftovers of an
 earlier run.
 
-1. Do the task until you would report it done, with its proof. Commit only if
-   the task asked for it.
+1. For an explicit send, finish the task with proof first. Commit only if
+   the task asked for it. For a low-quota yolo handoff, stop at the current
+   step instead. Include unfinished work and pending QA in the brief and
+   add `--exclude <current-provider>` to each automatic selection in step 2
+   so the work moves off the low-quota account.
 2. Resolve the runner with the `providers` skill. It is the only place that
    ranks runners and reads logins and quotas. `<skills dir>` is the folder that
    holds this skill's folder:

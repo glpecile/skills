@@ -1,7 +1,7 @@
 ---
 name: yeet
 description: Review and ship scoped changes. Use when the user says "yeet" or asks to review and ship.
-compatibility: Requires git and GitHub CLI gh, plus arena and shush except in yolo mode. Full review and independent reinspection need a subagent tool. Light UI reviews require ui-review, find-animation-opportunities, review-animations and break-ui, plus animate for accepted motion work. yeet send needs the providers skill, Bun, and one signed-in CLI that it supports. Uses the harness's built-in review skill (code-review in Claude Code) when one exists.
+compatibility: Requires git and GitHub CLI gh, plus arena and shush except in yolo mode. Full review and independent reinspection need a subagent tool. Light UI reviews require ui-review, find-animation-opportunities, review-animations and break-ui, plus animate for accepted motion work. A handoff needs the providers skill, Bun, and one signed-in CLI that it supports. Uses the harness's built-in review skill (code-review in Claude Code) when one exists.
 ---
 
 # Yeet
@@ -10,7 +10,7 @@ compatibility: Requires git and GitHub CLI gh, plus arena and shush except in yo
 
 ```
 Which words did the user say?
-├── yeet yolo  → Flow QA, tests and lint, with no review. Follow "Yolo" below.
+├── yeet yolo  → run QA and ship in this thread, without review. See "Yolo".
 ├── yeet light → one combined review in this session.
 └── yeet       → full: the arena panel.
 Did they also say "send" (`yeet send`, `yeet light send`, `yeet yolo send`)?
@@ -72,7 +72,15 @@ closer to merged is a follow-up. "Go back to the loop" below means this tree.
 
 ## Yolo
 
-Prove that the flow works and the checks pass, fix what is broken, and ship.
+Do the work yourself in this thread, including flow QA, fixes, reruns and
+shipping. Do not delegate QA to another CLI or subagent. With an explicit
+`yeet yolo send`, the recipient does all of this in its own thread.
+
+Without `send`, delegate only if a usage warning or quota reading shows
+you are running short. Unknown usage, a long task or a large context alone
+is no reason to delegate. If low, tell the user what you saw and hand off
+the remaining work via [send](references/send.md). A recipient never
+sends again. Respect any runner restriction.
 
 1. Do step 1 of yeet.
 2. Do Flow QA from step 2 of yeet.

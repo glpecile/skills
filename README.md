@@ -29,7 +29,7 @@ Yeet loops until the original request works and is merged. It has no attempt lim
 
 ## Yolo
 
-`yeet yolo` runs the flow QA, tests, lint and type checks. It fixes what is broken, then ships when CI passes. No review runs, and the PR body says so.
+`yeet yolo` keeps flow QA, tests, lint, type checks and fixes in the current thread. It hands off remaining work only when usage is running low or you explicitly ask for `yeet yolo send`. It fixes what is broken, then ships when CI passes. No review runs, and the PR body says so.
 
 ## Light reviews
 
