@@ -20,7 +20,7 @@ Keep both paths: `skills.sh` links from `~/Developer/skills` and `~/dotfiles`. C
 1. Symlinks `~/Developer/skills/skills/*` and `~/dotfiles/skills/*` into `~/.agents/skills/`, `~/.claude/skills/`, and the skills dir of each installed agent (Cursor, Codex, OpenCode). Edits in either repo are live everywhere at once.
 2. Prunes symlinks into either repo that no longer resolve.
 3. Links the `providers` skill's CLI to `~/.local/bin/providers`. Its config is `~/dotfiles/config/providers.toml`, which `install.sh` links to `~/.config/providers.toml`. Check both with `providers doctor`.
-4. Links the private `yeet` CLI from `~/Developer/yeet` to `~/.local/bin/yeet` when that repo is cloned. Without it, the yeet skill follows its manual workflow.
+4. Links the `yeet` skill and its CLI from the private `~/Developer/yeet` repo when that repo is cloned.
 5. Installs each line of `~/dotfiles/skills.manifest` from its upstream repo via `bunx skills add`. Without `bunx` it skips this step and says so.
 
 Run it again after adding, renaming, or removing a skill in either repo, or editing `skills.manifest`.
