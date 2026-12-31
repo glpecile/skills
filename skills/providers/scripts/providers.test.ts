@@ -452,6 +452,29 @@ describe("launch commands", () => {
     expect(code).not.toBe(0);
   });
 
+  test.each([
+    ["codex", "echo 'ERROR: You’ve hit your usage limit. Try again at 8:30 PM.' >&2"],
+    ["claude", "echo \"You've hit your 5-hour limit · resets 1pm\""],
+    ["opencode", "echo 'Error: Usage limit reached' >&2"],
+  ] as const)("%s reports the quota limit and keeps its exit code", async (cli, fail) => {
+    program("sleep", "/bin/sleep 0.2");
+    for (const role of ["manager", "reviewer"] as const) {
+      program(cli, `${fail}; exit 7`);
+      expect(await launch(cli, role, "m")).toMatchObject({ code: 7, stdout: "STOPPED: quota\n" });
+      program(cli, `${fail}; exit 0`);
+      expect(await launch(cli, role, "m")).toMatchObject({ code: 0, stdout: "" });
+      program(cli, "echo 'Error: no network' >&2; exit 7");
+      expect(await launch(cli, role, "m")).toMatchObject({ code: 7, stdout: "" });
+    }
+  }, 15_000);
+
+  test("codex still shows its progress on stderr", async () => {
+    program("codex", "echo working >&2");
+    const env = { PATH: `${bin}:/usr/bin:/bin`, PROMPT_FILE: join(dir, "prompt.md"), OUT_FILE: join(dir, "progress") };
+    const child = Bun.spawn([...shell, launchCommand("codex", "manager", "m", null)], { env, stdout: "ignore", stderr: "pipe" });
+    expect(await new Response(child.stderr).text()).toBe("working\n");
+  });
+
   test("a missing OUT_FILE fails before the CLI starts", async () => {
     const { code, args } = await launch("claude", "manager", "m", null, { OUT_FILE: "" });
     expect([code === 0, args]).toEqual([false, ""]);

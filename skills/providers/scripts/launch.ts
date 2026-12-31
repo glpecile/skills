@@ -22,6 +22,25 @@ while kill -0 $p 2>/dev/null; do
 done
 wait $p`;
 
+/** The limit messages of codex, claude, opencode and the APIs behind it. */
+const LIMIT = "hit your [a-z0-9 -]*limit|usage limit reached|quota exceeded|insufficient_quota|out of (extra usage|(usage )?credits)";
+
+/** Reports the quota limit when the CLI fails and the end of its `log` has a limit message. Keeps the exit code. */
+const reported = (log: string, run: Launch): Launch => (model) => `${run(model)}
+code=$?
+[ $code -eq 0 ] && exit 0
+for _ in 1 2 3; do
+  tail -n 5 ${log} | grep -qiE '${LIMIT}' && echo "STOPPED: quota" && break
+  sleep 1
+done
+exit $code`;
+
+/** Codex writes its errors to stderr. This also copies them to a log. */
+const codex = (flags: string) =>
+  reported('"$OUT_FILE.log"', (model) => `: > "$OUT_FILE.log"
+codex exec ${flags}${modelFlag("-m", model)} -o "$OUT_FILE" - ${STDIN} 2> >(tee "$OUT_FILE.log" >&2)`);
+const toOutFile = (run: Launch) => reported('"$OUT_FILE"', run);
+
 /** An opencode agent that can only read and search. */
 const READER = JSON.stringify({
   agent: {
@@ -35,19 +54,19 @@ const READER = JSON.stringify({
 /** `ship` can edit, commit and push. `read` cannot edit, and is null when the CLI has no such mode. */
 const LAUNCHES: Readonly<Record<Cli, { readonly ship: Launch; readonly read: Launch | null }>> = {
   codex: {
-    ship: (model) => `codex exec -s danger-full-access${modelFlag("-m", model)} -o "$OUT_FILE" - ${STDIN}`,
-    read: (model) => `codex exec -s read-only --ephemeral${modelFlag("-m", model)} -o "$OUT_FILE" - ${STDIN}`,
+    ship: codex("-s danger-full-access"),
+    read: codex("-s read-only --ephemeral"),
   },
   agy: { ship: agy("--dangerously-skip-permissions"), read: agy(`--sandbox --add-dir ${FOLDER}`) },
   claude: {
-    ship: (model) => `claude -p --permission-mode bypassPermissions${modelFlag("--model", model)} > "$OUT_FILE" ${STDIN}`,
-    read: (model) => `claude -p${modelFlag("--model", model)} --tools "Read,Grep,Glob" --strict-mcp-config --setting-sources user --add-dir ${FOLDER} > "$OUT_FILE" ${STDIN}`,
+    ship: toOutFile((model) => `claude -p --permission-mode bypassPermissions${modelFlag("--model", model)} > "$OUT_FILE" ${STDIN}`),
+    read: toOutFile((model) => `claude -p${modelFlag("--model", model)} --tools "Read,Grep,Glob" --strict-mcp-config --setting-sources user --add-dir ${FOLDER} > "$OUT_FILE" ${STDIN}`),
   },
   opencode: {
-    ship: (model) => `opencode run --auto${modelFlag("-m", model)} > "$OUT_FILE" 2>&1 ${STDIN}`,
-    read: (model) => `OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_CONFIG_CONTENT=${quote(READER)} opencode run --standalone --agent reader${modelFlag("-m", model)} > "$OUT_FILE" 2>&1 ${STDIN}`,
+    ship: toOutFile((model) => `opencode run --auto${modelFlag("-m", model)} > "$OUT_FILE" 2>&1 ${STDIN}`),
+    read: toOutFile((model) => `OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_CONFIG_CONTENT=${quote(READER)} opencode run --standalone --agent reader${modelFlag("-m", model)} > "$OUT_FILE" 2>&1 ${STDIN}`),
   },
-  qwarm: { ship: () => `qwarm ${PROMPT} > "$OUT_FILE" 2>&1 </dev/null`, read: null },
+  qwarm: { ship: toOutFile(() => `qwarm ${PROMPT} > "$OUT_FILE" 2>&1 </dev/null`), read: null },
 };
 
 const launchFor = (cli: Cli, role: Role) => (role === "manager" ? LAUNCHES[cli].ship : LAUNCHES[cli].read);
