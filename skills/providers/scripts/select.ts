@@ -73,6 +73,8 @@ interface Candidate {
   readonly isSessionFamily: boolean;
   readonly rank: number;
   readonly remaining: number | null;
+  /** Percent left of the weekly limit. */
+  readonly weekly: number | null;
 }
 
 const splitRunner = (runner: string) => {
@@ -156,7 +158,8 @@ export function resolveAvailability(
       const percent = Math.floor(least);
       const below = quota.windows.filter((w) => w.remaining <= 0 || w.remaining < minQuota);
       const low = isReported && below.length === 0 ? quota.windows.filter((w) => w.remaining === least) : below;
-      if (low.length === 0) return { code: null, ...found, notes: [`${percent}% quota left`] };
+      const week = weeklyLeft(quota);
+      if (low.length === 0) return { code: null, ...found, notes: [`${percent}% quota left${week === null ? "" : `, ${Math.floor(week)}% of the week`}`] };
       const resets = low.map((w) => w.resetsAt);
       return {
         code: "exhausted",
@@ -179,10 +182,18 @@ function resolveModel(model: Model, health: Extract<Health, { state: "ready" }>,
 
 const tightest = (windows: readonly { readonly remaining: number }[]) => Math.min(...windows.map((w) => w.remaining));
 
+const weeklyLeft = (quota: Quota): number | null => {
+  const weeks = quota.state === "known" ? quota.windows.filter((w) => w.isWeekly) : [];
+  return weeks.length ? tightest(weeks) : null;
+};
+/** The place of a candidate whose weekly limit is unknown: after one with more than half of its week left, before one with less. */
+const UNKNOWN_WEEK = 50;
+
 /** Compared in order. Lower wins. */
 const CRITERIA: readonly { readonly name: string; readonly value: (c: Candidate) => number }[] = [
-  { name: "a different family than the session", value: (c) => (c.isSessionFamily ? 1 : 0) },
   { name: "a better rank for the role", value: (c) => c.rank },
+  { name: "more of its weekly limit left", value: (c) => -(c.weekly ?? UNKNOWN_WEEK) },
+  { name: "a different family than the session", value: (c) => (c.isSessionFamily ? 1 : 0) },
   { name: "more quota left (unknown comes after known)", value: (c) => (c.remaining === null ? 1 : -c.remaining) },
 ];
 
@@ -223,6 +234,7 @@ export function select(config: Config, request: Request, health: ReadonlyMap<Cli
       isSessionFamily: isDiverse && model.family === sessionFamily,
       rank: rankOf(model, config.roles[request.role].rank),
       remaining: state.quota.state === "known" ? tightest(state.quota.windows) : null,
+      weekly: weeklyLeft(state.quota),
     });
   }
 
@@ -235,10 +247,10 @@ export function select(config: Config, request: Request, health: ReadonlyMap<Cli
     }
     const reason = picked.some((p) => p.pick.family === candidate.pick.family)
       ? `${candidate.pick.family} already has a pick, and ${whyFirst(picked.find((p) => p.pick.family === candidate.pick.family) ?? best, candidate)}`
-      : candidate.isSessionFamily
-        ? "same family as the session, and another family is available"
-        : picked.length >= request.count
-          ? whyFirst(picked.at(-1) ?? best, candidate)
+      : picked.length >= request.count
+        ? whyFirst(picked.at(-1) ?? best, candidate)
+        : candidate.isSessionFamily
+          ? "same family as the session, and another family is available"
           : null;
     if (reason === null) picked.push(candidate);
     else excluded.push({ provider: candidate.pick.provider, cli: candidate.pick.cli, model: candidate.pick.model, family: candidate.pick.family, code: "outranked", reason, resetsAt: null });
@@ -267,7 +279,7 @@ function reasonsFor(candidate: Candidate, { runner, role, sessionFamily }: Reque
   return [
     ...(runner ? [`the caller named ${runner}`] : []),
     ...(isDiverse && sessionFamily
-      ? [candidate.isSessionFamily ? `same family as the session (${family}): no other family is eligible` : `the ${family} family differs from the session's ${sessionFamily}`]
+      ? [candidate.isSessionFamily ? `same family as the session (${family}): no eligible model of another family comes before it` : `the ${family} family differs from the session's ${sessionFamily}`]
       : []),
     Number.isFinite(candidate.rank) ? `rank ${candidate.rank + 1} for ${role}` : `no rank set for ${role}`,
     ...candidate.notes,

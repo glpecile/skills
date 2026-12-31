@@ -21,7 +21,7 @@ bun scripts/providers.ts select --role reviewer --session-family anthropic --jso
 ## Select
 
 - `--role`: a `manager` owns a whole review, fix, QA and shipping run. A `reviewer` reports findings. A `verifier` checks findings.
-- `--session-family`: the family of the model you are, so another family comes first: `anthropic` for Claude, `openai` for GPT, `google` for Gemini, `qwen` for Qwen. The CLI you run in does not tell you: agy also serves Claude.
+- `--session-family`: the family of the model you are, so another family comes first when both have the same weekly limit left: `anthropic` for Claude, `openai` for GPT, `google` for Gemini, `qwen` for Qwen. The CLI you run in does not tell you: agy also serves Claude.
 - `--runner X`: the user named X. Nothing else is ever selected. Pass it on every call of that task, retries and optional seats included, and the pick's `command` passes it to child sessions as `PROVIDERS_RUNNER`.
 - `--exhausted X`: you saw X hit its limit in this task. It is left out, and its reset time still counts for `retryAt`.
 - `--count 2`: up to two picks, each from another family.
@@ -54,9 +54,10 @@ An unknown quota is usable. It is not zero.
 1. `--runner`, then what the config disables, keeps explicit-only or limits to other roles.
 2. The capabilities that the role and `--require` ask for.
 3. Installed, signed in, model offered, and quota at or over `min_quota`.
-4. A family other than the session's.
-5. The role's `rank`.
-6. The most quota left, known before unknown. Then the name.
+4. The role's `rank`.
+5. The most left of the weekly limit. An unknown week counts as half used.
+6. A family other than the session's.
+7. The most quota left in the tightest window, known before unknown. Then the name.
 
 ## Configure
 

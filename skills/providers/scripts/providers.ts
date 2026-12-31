@@ -15,7 +15,7 @@ const HELP = `Usage: providers <command> [--config <path>] [--json]
 select options:
   --role <role>              ${ROLES.join(", ")}. Required.
   --runner <name[/model]>    Use only this provider or CLI. Never falls back to another.
-  --session-family <family>  The family of the model that asks. Another family is preferred.
+  --session-family <family>  The family of the model that asks. Another family wins a tie on weekly limit.
   --exclude <name>           Leave out a provider or CLI. Repeatable.
   --exhausted <name>         A provider or CLI you saw run out. Its reset still counts. Repeatable.
   --exclude-family <family>  Leave out a model family. Repeatable.
@@ -191,7 +191,7 @@ function listText(config: Config): string {
     !m.enabled ? "disabled" : m.providerAutomatic && m.modelAutomatic ? "automatic" : "explicit only",
     m.roles.join(" "),
   ]);
-  const ranks = ROLES.map((role) => [role, config.roles[role].rank.join(" > ") || "no rank, most quota left first"]);
+  const ranks = ROLES.map((role) => [role, config.roles[role].rank.join(" > ") || "no rank, most weekly limit left first"]);
   return `${source(config)}${table([["MODEL", "CLI", "FAMILY", "USE", "ROLES"], ...rows])}\n${table([["ROLE", "RANK"], ...ranks])}\nmin quota ${config.minQuota}%, family diversity: ${config.familyDiversity}\n`;
 }
 

@@ -17,21 +17,24 @@ const ok = (stdout: string) => exited(0, stdout);
 const failed = (stderr: string) => exited(1, "", stderr);
 const lines = (...replies: unknown[]) => ok(replies.map((r) => JSON.stringify(r)).join("\n"));
 
-const codexReplies = (used: number, weekly = 10) =>
+const codexReplies = (used: number, weekly = 0) =>
   lines(
     { method: "remoteControl/status/changed", params: {} },
     { id: 4, result: { data: [{ id: "gpt-a" }, { id: "gpt-b" }] } },
     { id: 2, result: { account: { type: "chatgpt" }, requiresOpenaiAuth: true } },
-    { id: 3, result: { rateLimits: { primary: { usedPercent: used, resetsAt: 1_800_000_000 }, secondary: { usedPercent: weekly, resetsAt: 1_800_500_000 } } } },
+    { id: 3, result: { rateLimits: { primary: { usedPercent: used, windowDurationMins: 300, resetsAt: 1_800_000_000 }, secondary: { usedPercent: weekly, windowDurationMins: 10_080, resetsAt: 1_800_500_000 } } } },
   );
 const agyModels = ok("gemini-9-high\tGemini 9 (High)\ngemini-8-high\tGemini 8 (High)\nclaude-opus-9-high\tClaude Opus 9 (High)\n");
-const agyUsage = (gemini: number, other = 1) =>
+const claudeUsage = (session: number, week: number) =>
+  ok(`Current session: ${session}% used · 3h 33m of 5h · resets Jan 9, 2027 at 9:30pm (UTC)\nCurrent week (all models): ${week}% used · resets Jan 10, 2027 at 12am (UTC)\nCurrent week (Fable): 99% used\n`);
+const CLAUDE_USAGE = "claude -p /usage --safe-mode --no-session-persistence";
+const agyUsage = (gemini: number, other = 1, weekly = 1) =>
   ok(
     JSON.stringify({
       command: {
         data: {
           groups: [
-            { name: "Gemini Models", buckets: [{ remaining_fraction: gemini, reset_time: "2027-01-10T00:00:00Z" }, { remaining_fraction: 1 }] },
+            { name: "Gemini Models", buckets: [{ remaining_fraction: gemini, reset_time: "2027-01-10T00:00:00Z" }, { remaining_fraction: weekly, window: "weekly" }] },
             { name: "Claude and GPT models", buckets: [{ remaining_fraction: other }] },
           ],
         },
@@ -135,10 +138,25 @@ describe("config", () => {
 });
 
 describe("select", () => {
-  test("prefers another family, then the most quota left", async () => {
+  test("with the same weekly limit left, prefers another family, then the most quota left", async () => {
     expect((await run("select --role reviewer --session-family anthropic")).picks).toEqual(["codex/default"]);
     expect((await run("select --role reviewer --session-family openai")).picks).toEqual(["agy/gemini-9-high"]);
     expect((await run("select --role reviewer --session-family anthropic --exclude-family openai")).picks).toEqual(["agy/gemini-9-high"]);
+  });
+
+  test("more weekly limit left comes before another family, and after the rank", async () => {
+    const on = (codex: number, agy: number, claude: RunResult) =>
+      host({ "codex app-server": codexReplies(0, codex), "agy usage --json": agyUsage(1, 1, agy), [CLAUDE_USAGE]: claude });
+    const pick = async (at: ReturnType<typeof host>, config?: string) => (await run("select --role manager --session-family anthropic", { on: at, config })).picks;
+    expect(await pick(on(73, 0.3, claudeUsage(50, 9)))).toEqual(["claude/default"]);
+    expect(await pick(on(5, 0.3, claudeUsage(0, 9)))).toEqual(["codex/default"]);
+    expect(await pick(on(9, 0.3, claudeUsage(0, 9)))).toEqual(["codex/default"]);
+    expect(await pick(on(73, 0.3, failed("offline")))).toEqual(["claude/default"]);
+    expect(await pick(on(40, 0.3, failed("offline")))).toEqual(["codex/default"]);
+    expect(await pick(on(73, 0.3, claudeUsage(0, 9)), "[roles.manager]\nrank = ['codex']")).toEqual(["codex/default"]);
+    const { data } = await run("select --role manager --session-family anthropic", { on: on(73, 0.3, claudeUsage(50, 9)) });
+    expect(data.selected[0].reasons).toContain("50% quota left, 91% of the week");
+    expect(data.excluded.find((e: { provider: string }) => e.provider === "codex").reason).toContain("more of its weekly limit left");
   });
 
   test("family_diversity can require or ignore another family", async () => {
@@ -161,7 +179,7 @@ describe("select", () => {
     const config = "[providers.agy.models.'claude-opus-*-high']\nautomatic = true\n[roles.manager]\nrank = ['agy/claude-opus-*-high', 'agy']";
     const { data } = await run("select --role manager", { config });
     expect(data.selected[0]).toMatchObject({ cli: "agy", model: "claude-opus-9-high", family: "anthropic", quota: { windows: [{ remaining: 100 }] } });
-    expect((await run("select --role manager --session-family anthropic --exclude codex", { config })).picks).toEqual(["agy/gemini-9-high"]);
+    expect((await run("select --role manager --session-family anthropic --exclude codex", { config })).picks).toEqual(["agy/claude-opus-9-high"]);
   });
 
   test("one CLI can serve several providers", async () => {
@@ -172,7 +190,7 @@ describe("select", () => {
   });
 
   test("required capabilities exclude a model", async () => {
-    const { picks, codes } = await run("select --role reviewer --require vision --session-family openai");
+    const { picks, codes } = await run("select --role reviewer --require vision --exclude codex");
     expect(picks).toEqual(["claude/default"]);
     expect(codes["agy/gemini-*-high"]).toBe("capability");
   });
@@ -221,7 +239,7 @@ describe("select", () => {
   });
 
   test("unknown quota is usable, and comes after known quota", async () => {
-    expect((await run("select --role manager --session-family google --exclude codex")).picks).toEqual(["claude/default"]);
+    expect((await run("select --role manager --runner claude")).picks).toEqual(["claude/default"]);
     expect((await run("select --role manager --exclude codex")).picks).toEqual(["agy/gemini-9-high"]);
   });
 
@@ -286,7 +304,7 @@ describe("named runners", () => {
     expect(picks).toEqual(["claude/default"]);
     expect(data.exclusiveRunner).toBe("claude");
     expect(codes["codex/default"]).toBe("not-named");
-    expect(on.calls).toEqual(["claude auth status"]);
+    expect(on.calls).toEqual(["claude auth status", CLAUDE_USAGE]);
   });
 
   test("never falls back when it cannot run", async () => {
@@ -349,6 +367,22 @@ describe("probes", () => {
     expect(await state("agy", { "agy usage --json": usage })).toMatchObject({
       models: [{ quota: { windows: [{ remaining: 0 }] } }, {}, { id: "claude-opus-9-high", quota: { state: "unknown" } }],
     });
+  });
+
+  test("claude: the session and the week of all models, and other output is unknown", async () => {
+    const year = new Date().getFullYear();
+    const local = (text: string) => new Date(text).toISOString();
+    expect(await state("claude", { [CLAUDE_USAGE]: ok("Current session: 98% used · resets Dec 31 at 9pm (UTC)\nCurrent week (all models): 9% used · resets Jan 2, 2027 at 12:30am (UTC)\nCurrent week (Fable): 99% used\n") })).toMatchObject({
+      quota: {
+        windows: [
+          { remaining: 2, resetsAt: local(`${year}-12-31T21:00:00`), isWeekly: false },
+          { remaining: 91, resetsAt: local("2027-01-02T00:30:00"), isWeekly: true },
+        ],
+      },
+    });
+    expect(await state("claude", { [CLAUDE_USAGE]: ok("Current week (all models): 0% used\n") })).toMatchObject({ quota: { windows: [{ remaining: 100, resetsAt: null }] } });
+    for (const usage of [ok("Unknown command: /usage"), failed("boom"), { state: "timeout", stdout: "" } as const])
+      expect(await state("claude", { [CLAUDE_USAGE]: usage })).toMatchObject({ state: "ready", quota: { state: "unknown" } });
   });
 
   test.each(["claude", "opencode", "codex", "agy"] as const)("%s: a timeout or malformed output is unavailable", async (cli) => {

@@ -121,7 +121,7 @@ const role = {
     rank: {
       type: "array",
       items: { type: "string" },
-      description: 'Best first: "provider" or "provider/model key". Unlisted models rank last, and quota left breaks ties.',
+      description: 'Best first: "provider" or "provider/model key". Unlisted models rank last. The weekly limit left breaks ties.',
     },
   },
 } as const;
@@ -139,7 +139,7 @@ export const CONFIG_SCHEMA = {
         family_diversity: {
           type: "string",
           enum: ["prefer", "require", "off"],
-          description: "prefer: another model family than the session's comes first. require: the session's family is never selected. off: ignore families.",
+          description: "prefer: another model family than the session's comes first when both have the same weekly limit left. require: the session's family is never selected. off: ignore families.",
         },
       },
     },

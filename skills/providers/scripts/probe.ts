@@ -4,6 +4,8 @@ export interface QuotaWindow {
   /** Percent left, 0 to 100. */
   readonly remaining: number;
   readonly resetsAt: string | null;
+  /** Whether this is the limit of a week. */
+  readonly isWeekly: boolean;
 }
 export type Quota = { readonly state: "known"; readonly windows: readonly [QuotaWindow, ...QuotaWindow[]] } | { readonly state: "unknown"; readonly reason: string };
 
@@ -88,6 +90,8 @@ function describe(command: string, result: RunResult): string {
   }
 }
 
+const WEEK_MINUTES = 7 * 24 * 60;
+
 const REPLY = { type: "object", required: ["id"], properties: { id: { type: "number" } } } as const satisfies Schema;
 const CODEX_ACCOUNT = {
   type: "object",
@@ -116,7 +120,7 @@ const CODEX_WINDOW = {
     {
       type: "object",
       required: ["usedPercent"],
-      properties: { usedPercent: { type: "number", minimum: 0 }, resetsAt: { anyOf: [{ type: "number" }, { type: "null" }] } },
+      properties: { usedPercent: { type: "number", minimum: 0 }, windowDurationMins: { anyOf: [{ type: "number" }, { type: "null" }] }, resetsAt: { anyOf: [{ type: "number" }, { type: "null" }] } },
     },
     { type: "null" },
   ],
@@ -168,7 +172,7 @@ async function codex(host: Host): Promise<Health> {
   const quota = limits.ok
     ? known(
         [limits.value.result.rateLimits.primary, limits.value.result.rateLimits.secondary].flatMap((w) =>
-          w ? [{ remaining: Math.max(0, 100 - w.usedPercent), resetsAt: w.resetsAt ? iso(w.resetsAt * 1000) : null }] : [],
+          w ? [{ remaining: Math.max(0, 100 - w.usedPercent), resetsAt: w.resetsAt ? iso(w.resetsAt * 1000) : null, isWeekly: w.windowDurationMins === WEEK_MINUTES }] : [],
         ),
       )
     : unknown("codex app-server returned no rate limits");
@@ -199,7 +203,7 @@ const AGY_USAGE = {
                     type: "array",
                     items: {
                       type: "object",
-                      properties: { remaining_fraction: { type: "number", minimum: 0, maximum: 1 }, reset_time: { type: "string" } },
+                      properties: { remaining_fraction: { type: "number", minimum: 0, maximum: 1 }, reset_time: { type: "string" }, window: { type: "string" } },
                     },
                   },
                 },
@@ -225,7 +229,7 @@ async function agy(host: Host): Promise<Health> {
     const isGemini = id.startsWith("gemini-");
     const group = parsed.value.command.data.groups.find(({ name }) => /gemini/i.test(name) === isGemini);
     return known((group?.buckets ?? []).flatMap((b) =>
-        b.remaining_fraction === undefined ? [] : [{ remaining: b.remaining_fraction * 100, resetsAt: iso(Date.parse(b.reset_time ?? "")) }],
+        b.remaining_fraction === undefined ? [] : [{ remaining: b.remaining_fraction * 100, resetsAt: iso(Date.parse(b.reset_time ?? "")), isWeekly: b.window === "weekly" }],
       ),
     );
   };
@@ -234,12 +238,28 @@ async function agy(host: Host): Promise<Health> {
 
 const CLAUDE_STATUS = { type: "object", required: ["loggedIn"], properties: { loggedIn: { type: "boolean" } } } as const satisfies Schema;
 
+/** Prints the usage of the account. Claude Code answers it itself, with no model call. */
+const CLAUDE_USAGE = ["claude", "-p", "/usage", "--safe-mode", "--no-session-persistence"];
+
+/** The local time that claude prints, such as "Jan 2, 2027 at 9:30pm". It leaves out the current year. */
+function claudeReset(text: string): string | null {
+  const [, day, year = new Date().getFullYear(), hour, minute = "00", half] = /^(\w+ \d+)(?:, (\d{4}))? at (\d+)(?::(\d+))?(am|pm)/.exec(text) ?? [];
+  return day ? iso(Date.parse(`${day}, ${year} ${hour}:${minute} ${half}`)) : null;
+}
+
+function claudeQuota(result: RunResult): Quota {
+  if (result.state !== "exited" || result.code !== 0) return unknown(describe("claude /usage", result));
+  const windows = [...result.stdout.matchAll(/^Current (session|week \(all models\)): (\d+)% used(?:.*? resets (.*))?$/gm)];
+  if (windows.length === 0) return unknown("claude /usage printed no limits");
+  return known(windows.map(([, name, used, reset = ""]) => ({ remaining: Math.max(0, 100 - Number(used)), resetsAt: claudeReset(reset), isWeekly: name !== "session" })));
+}
+
 async function claude(host: Host): Promise<Health> {
-  const result = await host.run(["claude", "auth", "status"]);
+  const [result, usage] = await Promise.all([host.run(["claude", "auth", "status"]), host.run(CLAUDE_USAGE)]);
   const status = parse(CLAUDE_STATUS, result.state === "exited" ? json(result.stdout) : undefined);
   if (!status.ok) return unavailable(describe("claude auth status", result));
   if (!status.value.loggedIn) return { state: "unauthenticated" };
-  return { state: "ready", models: null, quota: unknown("claude has no quota command") };
+  return { state: "ready", models: null, quota: claudeQuota(usage) };
 }
 
 async function opencode(host: Host): Promise<Health> {
