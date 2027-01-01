@@ -45,7 +45,7 @@ The prompt for one subagent with several lenses adds: "Take the lenses one at a 
 **Other models.** Different models find different real bugs. The `providers` skill decides which ones run. Its script is next to this skill's folder:
 
 ```sh
-bun --no-env-file "<skills dir>/providers/scripts/providers.ts" select --role reviewer --count 2 --session-family <the family of the model you are> --json
+bun --no-env-file --config=/dev/null "<skills dir>/providers/scripts/providers.ts" select --role reviewer --count 2 --session-family <the family of the model you are> --json
 ```
 
 - `-<provider>` in the arguments adds `--exclude <provider>`. `+<provider>` for a seat that is not in the picks is one more call with `--runner <provider>`.

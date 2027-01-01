@@ -8,12 +8,12 @@ compatibility: Requires Bun. Reads codex, agy, claude, opencode and qwarm when t
 
 One CLI decides which model runs a task and says why. It reads installs, logins, model lists and quotas. It never sends a prompt and never starts a server.
 
-Run it from this skill's folder. Skills that sit next to this one use `bun --no-env-file <their folder>/../providers/scripts/providers.ts`.
+Run it from this skill's folder. Skills that sit next to this one use `bun --no-env-file --config=/dev/null <their folder>/../providers/scripts/providers.ts`.
 
 ```sh
-bun --no-env-file scripts/providers.ts list      # the configured models, roles and ranks. Runs no CLI
-bun --no-env-file scripts/providers.ts doctor    # what works now: install, login, models, quota
-bun --no-env-file scripts/providers.ts select --role reviewer --session-family anthropic --json
+bun --no-env-file --config=/dev/null scripts/providers.ts list      # the configured models, roles and ranks. Runs no CLI
+bun --no-env-file --config=/dev/null scripts/providers.ts doctor    # what works now: install, login, models, quota
+bun --no-env-file --config=/dev/null scripts/providers.ts select --role reviewer --session-family anthropic --json
 ```
 
 `--help` lists every option. Add `--json` when an agent reads the output.
@@ -33,7 +33,7 @@ Use `selected` as it is. Each pick has `provider`, `cli`, `model`, `family`, `qu
 `command` is the exact bash for that CLI and model. A manager's command can edit, commit and push. A reviewer's or verifier's cannot edit. Write the prompt to a file, and put the files it names in the same folder. Then, from the repo and with absolute paths:
 
 ```sh
-bun --no-env-file scripts/providers.ts select --role reviewer --json > "$RUN/picks.json"
+bun --no-env-file --config=/dev/null scripts/providers.ts select --role reviewer --json > "$RUN/picks.json"
 cd <repo> && PROMPT_FILE="$RUN/prompt.md" OUT_FILE="$RUN/answer.md" bash -c "$(jq -r '.selected[0].command' "$RUN/picks.json")"
 ```
 
@@ -42,7 +42,7 @@ The answer is in `OUT_FILE`. `STOPPED: quota` in the output means that the CLI h
 After the run, `usage` reads its tokens and the limits that are left. Compare several runs to set `capacity`.
 
 ```sh
-bun --no-env-file scripts/providers.ts usage --cli claude --model claude-opus-5-6 --out "$RUN/answer.md" --json
+bun --no-env-file --config=/dev/null scripts/providers.ts usage --cli claude --model claude-opus-5-6 --out "$RUN/answer.md" --json
 ```
 
 `input` leaves out `cached`, the tokens read from a cache. Codex reports only `total`. opencode and qwarm report none.
@@ -94,4 +94,4 @@ automatic = false                 # runs only with --runner work
 family = "anthropic"
 ```
 
-A new CLI needs code: its name in `CLIS` (`scripts/schema.ts`), its facts and probe in `scripts/probe.ts`, and its commands in `scripts/launch.ts`. No other skill changes. After a change to the schema, run `bun --no-env-file scripts/providers.ts schema > providers.schema.json`. Check with `bun test scripts`.
+A new CLI needs code: its name in `CLIS` (`scripts/schema.ts`), its facts and probe in `scripts/probe.ts`, and its commands in `scripts/launch.ts`. No other skill changes. After a change to the schema, run `bun --no-env-file --config=/dev/null scripts/providers.ts schema > providers.schema.json`. Check with `bun test scripts`.
