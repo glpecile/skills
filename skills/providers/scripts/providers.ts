@@ -1,4 +1,4 @@
-#!/usr/bin/env -S bun --no-env-file
+#!/usr/bin/env -S bun --no-env-file --config=/dev/null
 import { parseArgs } from "node:util";
 import { configPath, loadConfig, modelRef, UsageError, type Config } from "./config.ts";
 import { tokensOf } from "./tokens.ts";

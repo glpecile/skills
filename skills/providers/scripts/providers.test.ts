@@ -610,6 +610,15 @@ test("the config folder comes from the shell, not from a .env.local", () => {
   expect(list({})).not.toContain("made-up");
 });
 
+test("the bunfig.toml of the current folder is not loaded", () => {
+  const cwd = join(dir, "bunfig");
+  mkdirSync(cwd);
+  writeFileSync(join(cwd, "bunfig.toml"), 'preload = ["./preload.ts"]\n');
+  writeFileSync(join(cwd, "preload.ts"), 'throw Error("loaded bunfig.toml");\n');
+  const { exitCode, stderr } = Bun.spawnSync([join(import.meta.dir, "providers.ts"), "list"], { cwd, env: { PATH: process.env.PATH, HOME: cwd } });
+  expect([exitCode, stderr.toString()]).toEqual([0, ""]);
+});
+
 test("the defaults are valid on their own", () => {
   expect(buildConfig(defaults, null).models.length).toBeGreaterThan(0);
 });
