@@ -595,6 +595,21 @@ test("doctor reports each state and list runs no CLI", async () => {
   expect(quiet.calls).toEqual([]);
 });
 
+test("the config folder comes from the shell, not from a .env.local", () => {
+  const cwd = join(dir, "env-file");
+  const config = join(cwd, "config");
+  mkdirSync(config, { recursive: true });
+  writeFileSync(join(config, "providers.toml"), '[providers.made-up]\ncli = "opencode"\n\n[providers.made-up.models."acme/made-up"]\nfamily = "acme"\n');
+  writeFileSync(join(cwd, ".env.local"), `XDG_CONFIG_HOME=${config}\n`);
+  const list = (env: Record<string, string>) => {
+    const { exitCode, stdout } = Bun.spawnSync([join(import.meta.dir, "providers.ts"), "list"], { cwd, env: { PATH: process.env.PATH, HOME: cwd, ...env } });
+    expect(exitCode).toBe(0);
+    return stdout.toString();
+  };
+  expect(list({ XDG_CONFIG_HOME: config })).toContain("made-up");
+  expect(list({})).not.toContain("made-up");
+});
+
 test("the defaults are valid on their own", () => {
   expect(buildConfig(defaults, null).models.length).toBeGreaterThan(0);
 });
