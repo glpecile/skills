@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { buildConfig, configPath, loadConfig } from "./config.ts";
 import { launchCommand } from "./launch.ts";
 import { probe, runProcess, type Host, type RunResult } from "./probe.ts";
@@ -156,7 +156,19 @@ describe("select", () => {
     expect(await pick(on(73, 0.3, claudeUsage(0, 9)), "[roles.manager]\nrank = ['codex']")).toEqual(["codex/default"]);
     const { data } = await run("select --role manager --session-family anthropic", { on: on(73, 0.3, claudeUsage(50, 9)) });
     expect(data.selected[0].reasons).toContain("50% quota left, 91% of the week");
-    expect(data.excluded.find((e: { provider: string }) => e.provider === "codex").reason).toContain("more of its weekly limit left");
+    expect(data.excluded.find((e: { provider: string }) => e.provider === "codex").reason).toContain("more weekly limit left");
+  });
+
+  test("capacity makes the weekly limits of different plans comparable", async () => {
+    const on = () => host({ "codex app-server": codexReplies(0, 0), "agy usage --json": agyUsage(1, 1, 0.5), [CLAUDE_USAGE]: claudeUsage(0, 80) });
+    const args = "select --role manager --session-family anthropic";
+    expect((await run(args, { on: on() })).picks).toEqual(["codex/default"]);
+    const config = "[providers.claude]\ncapacity = 10";
+    const { picks, data } = await run(args, { on: on(), config });
+    expect(picks).toEqual(["claude/default"]);
+    expect(data.selected[0].reasons).toContain("capacity 10");
+    expect((await run(args, { on: host({ "codex app-server": codexReplies(0, 0), [CLAUDE_USAGE]: claudeUsage(95, 10) }), config })).picks).toEqual(["codex/default"]);
+    expect((await run("list", { config: "[providers.claude]\ncapacity = -1" })).error).toContain("providers.claude.capacity");
   });
 
   test("family_diversity can require or ignore another family", async () => {
@@ -454,6 +466,17 @@ describe("launch commands", () => {
     }
   });
 
+  test("claude gets a new session id on each run and saves it", async () => {
+    const ids = await Promise.all([0, 1].map(async () => {
+      const { args, out } = await launch("claude", "reviewer", "m");
+      const id = readFileSync(`${out}.session`, "utf8").trim();
+      expect(args).toContain(`--session-id\n${id}\n`);
+      return id;
+    }));
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids[1]).not.toBe(ids[0]);
+  });
+
   test("read-only claude and opencode ignore the settings of the repo", () => {
     expect(launchCommand("claude", "reviewer", "m", null)).toContain("--setting-sources user");
     expect(launchCommand("opencode", "reviewer", "m", null)).toContain("OPENCODE_DISABLE_PROJECT_CONFIG=1");
@@ -522,6 +545,43 @@ describe("launch commands", () => {
   test("each pick carries its command", async () => {
     const { data } = await run("select --role manager --runner codex");
     expect(data.selected[0].command).toBe(launchCommand("codex", "manager", "default", "codex"));
+  });
+});
+
+describe("usage", () => {
+  const ID = "9b163b2b-0e5b-4f2f-b566-8e8d02544c60";
+  const put = (path: string, text: string) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  };
+  const usage = async (cli: Cli, out: string, home: string) => (await run(`usage --cli ${cli} --model claude-opus-9-high --out ${out}`, { env: { HOME: home } })).data;
+  const jsonl = (...list: unknown[]) => list.map((r) => `${JSON.stringify(r)}\n`).join("");
+
+  test("claude: each message counts once, subagents count, and other sessions do not", async () => {
+    const home = join(dir, "usage-claude");
+    const said = (id: string, output: number) => ({ type: "assistant", message: { id, usage: { input_tokens: 1, cache_creation_input_tokens: 10, cache_read_input_tokens: 100, output_tokens: output } } });
+    const project = join(home, ".claude/projects/--x");
+    put(join(home, "out.session"), `${ID}\n`);
+    put(join(project, `${ID}.jsonl`), `${jsonl({ type: "user", message: {} }, said("a", 1), said("a", 5), said("b", 2))}{"cut`);
+    put(join(project, ID, "subagents/agent-1.jsonl"), jsonl(said("c", 3)));
+    put(join(project, "00000000-0e5b-4f2f-b566-8e8d02544c60.jsonl"), jsonl(said("d", 1000)));
+    expect(await usage("claude", join(home, "out"), home)).toMatchObject({ tokens: { input: 33, cached: 300, output: 10, total: 343 }, quota: { state: "unknown" } });
+  });
+
+  test("agy: each conversation in the log counts once", async () => {
+    const home = join(dir, "usage-agy");
+    put(join(home, "out.log"), `I1 Created conversation ${ID}\nI2 conversation=${ID}\n`);
+    put(join(home, `.gemini/antigravity-cli/brain/${ID}/.system_generated/logs/transcript_full.jsonl`), jsonl({ type: "USER_INPUT" }, { input_tokens: 20, cache_read_tokens: 0, output_tokens: 3 }, { input_tokens: 5, cache_read_tokens: 20, output_tokens: 4 }));
+    expect(await usage("agy", join(home, "out"), home)).toMatchObject({ tokens: { input: 25, cached: 20, output: 7, total: 52 }, quota: { windows: [{ remaining: 100 }] } });
+  });
+
+  test("codex tells only the total, and a run that left nothing has no tokens", async () => {
+    const home = join(dir, "usage-codex");
+    put(join(home, "out.log"), "codex\nok\ntokens used\n11,057\n");
+    expect((await usage("codex", join(home, "out"), home)).tokens).toEqual({ input: null, cached: null, output: null, total: 11057 });
+    for (const cli of CLIS) expect((await usage(cli, join(home, "none"), home)).tokens).toBeNull();
+    expect((await run("usage --cli codex")).error).toContain("--model and --out");
+    expect((await run("select --role manager --out x")).error).toContain("only with usage");
   });
 });
 

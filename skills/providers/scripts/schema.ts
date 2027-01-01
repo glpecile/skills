@@ -154,6 +154,7 @@ export const CONFIG_SCHEMA = {
         properties: {
           cli: { type: "string", enum: CLIS, description: "The harness that runs the models. Required for a provider that the defaults do not have." },
           ...access,
+          capacity: { type: "number", minimum: 0, description: "How much work the weekly limit of this provider holds, compared with the others. 10 means ten times as much as 1. Default: 1." },
           models: {
             type: "object",
             description: 'Keyed by model id, by a glob ("gemini-*-high" takes the first match in the CLI\'s own order), or "default" for the model the CLI is set to use.',

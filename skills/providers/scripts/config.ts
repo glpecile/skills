@@ -17,6 +17,8 @@ export interface Model {
   readonly providerAutomatic: boolean;
   readonly modelAutomatic: boolean;
   readonly roles: readonly Role[];
+  /** The size of the provider's weekly limit, compared with the others. */
+  readonly capacity: number;
 }
 
 export interface Config {
@@ -80,6 +82,7 @@ export function buildConfig(defaults: string, user: { path: string; text: string
         providerAutomatic: entry.automatic ?? true,
         modelAutomatic: model.automatic ?? true,
         roles: model.roles ?? entry.roles ?? ROLES,
+        capacity: entry.capacity ?? 1,
       });
     }
   }

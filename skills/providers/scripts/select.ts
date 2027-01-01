@@ -192,7 +192,7 @@ const UNKNOWN_WEEK = 50;
 /** Compared in order. Lower wins. */
 const CRITERIA: readonly { readonly name: string; readonly value: (c: Candidate) => number }[] = [
   { name: "a better rank for the role", value: (c) => c.rank },
-  { name: "more of its weekly limit left", value: (c) => -(c.weekly ?? UNKNOWN_WEEK) },
+  { name: "more weekly limit left, times its capacity", value: (c) => -(c.weekly ?? UNKNOWN_WEEK) * c.config.capacity },
   { name: "a different family than the session", value: (c) => (c.isSessionFamily ? 1 : 0) },
   { name: "more quota left (unknown comes after known)", value: (c) => (c.remaining === null ? 1 : -c.remaining) },
 ];
@@ -283,5 +283,6 @@ function reasonsFor(candidate: Candidate, { runner, role, sessionFamily }: Reque
       : []),
     Number.isFinite(candidate.rank) ? `rank ${candidate.rank + 1} for ${role}` : `no rank set for ${role}`,
     ...candidate.notes,
+    ...(candidate.config.capacity === 1 ? [] : [`capacity ${candidate.config.capacity}`]),
   ];
 }

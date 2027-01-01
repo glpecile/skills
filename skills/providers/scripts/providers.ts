@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 import { parseArgs } from "node:util";
 import { configPath, loadConfig, modelRef, UsageError, type Config } from "./config.ts";
+import { tokensOf } from "./tokens.ts";
 import { probe, systemHost, type Health, type Host, type Quota } from "./probe.ts";
-import { CAPABILITIES, ROLES, schemaJson, type Cli } from "./schema.ts";
+import { CAPABILITIES, CLIS, ROLES, schemaJson, type Cli } from "./schema.ts";
 import { checkRequest, clisToProbe, resolveAvailability, select, type ExclusionCode, type Request, type Selection } from "./select.ts";
 
 const HELP = `Usage: providers <command> [--config <path>] [--json]
@@ -10,7 +11,13 @@ const HELP = `Usage: providers <command> [--config <path>] [--json]
   list      Show the configured models, roles and ranks. Runs no CLI.
   doctor    Check the config, and the install, login, models and quota of each enabled CLI.
   select    Pick a model for a role and say why.
+  usage     Read what a finished run of a pick spent: its tokens, and the limits that are left.
   schema    Print the JSON Schema of providers.toml.
+
+usage options:
+  --cli <cli>                The cli of the pick. Required.
+  --model <model>            The model of the pick. Required.
+  --out <file>               The OUT_FILE of the run. Required.
 
 select options:
   --role <role>              ${ROLES.join(", ")}. Required.
@@ -65,16 +72,18 @@ async function run(argv: readonly string[], env: Record<string, string | undefin
       require: { type: "string", multiple: true },
       "min-quota": { type: "string" },
       count: { type: "string" },
+      cli: { type: "string" },
+      model: { type: "string" },
+      out: { type: "string" },
     },
   });
   const [command, ...extra] = positionals;
   const print = (code: Output["code"], data: unknown, text: string): Output => ({ code, stdout: isJson ? `${JSON.stringify(data, null, 2)}\n` : text, stderr: "" });
   if (values.help) return { code: 0, stdout: HELP, stderr: "" };
   if (extra.length) throw new UsageError(`unexpected argument "${extra[0]}"`);
-  if (command !== "select") {
-    const stray = Object.keys(values).find((key) => !["json", "config"].includes(key));
-    if (stray) throw new UsageError(`--${stray} works only with select`);
-  }
+  const ofUsage = ["cli", "model", "out"];
+  const stray = Object.keys(values).find((key) => !["json", "config"].includes(key) && command !== (ofUsage.includes(key) ? "usage" : "select"));
+  if (stray) throw new UsageError(`--${stray} works only with ${ofUsage.includes(stray) ? "usage" : "select"}`);
   if (command === "schema") return { code: 0, stdout: schemaJson(), stderr: "" };
 
   const load = () => loadConfig(values.config ?? configPath(env), values.config !== undefined);
@@ -87,6 +96,16 @@ async function run(argv: readonly string[], env: Record<string, string | undefin
       const config = load();
       const report = await diagnose(config, host);
       return print(report.some((r) => r.state === "available" && r.automatic) ? 0 : 3, { config: config.path, models: report }, doctorText(config, report));
+    }
+    case "usage": {
+      const cli = oneOf("--cli", values.cli, CLIS);
+      const { model, out } = values;
+      if (!model || !out) throw new UsageError("usage needs --model and --out");
+      const health = await probe(cli, host);
+      const quota: Quota =
+        health.state === "ready" ? (health.models?.find(({ id }) => id === model)?.quota ?? health.quota) : { state: "unknown", reason: `${cli} is ${health.state}` };
+      const data = { cli, model, tokens: tokensOf(cli, out, env), quota };
+      return print(0, data, `${JSON.stringify(data, null, 2)}\n`);
     }
     case "select": {
       const config = load();
@@ -147,6 +166,7 @@ const listData = ({ minQuota, familyDiversity, roles, models }: Config) => ({
     enabled: m.enabled,
     automatic: m.providerAutomatic && m.modelAutomatic,
     roles: m.roles,
+    capacity: m.capacity,
     capabilities: [...m.capabilities],
   })),
 });

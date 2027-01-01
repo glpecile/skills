@@ -40,6 +40,11 @@ const codex = (flags: string) =>
   reported('"$OUT_FILE.log"', (model) => `: > "$OUT_FILE.log"
 codex exec ${flags}${modelFlag("-m", model)} -o "$OUT_FILE" - ${STDIN} 2> >(tee "$OUT_FILE.log" >&2)`);
 const toOutFile = (run: Launch) => reported('"$OUT_FILE"', run);
+/** Gives the run a session id and saves it, so that `providers usage` finds its transcript. */
+const claude = (flags: string) =>
+  toOutFile((model) => `id=$(uuidgen | tr 'A-Z' 'a-z')
+echo "$id" > "$OUT_FILE.session"
+claude -p \${id:+--session-id "$id"}${modelFlag("--model", model)} ${flags} > "$OUT_FILE" ${STDIN}`);
 
 /** An opencode agent that can only read and search. */
 const READER = JSON.stringify({
@@ -59,8 +64,8 @@ const LAUNCHES: Readonly<Record<Cli, { readonly ship: Launch; readonly read: Lau
   },
   agy: { ship: agy("--dangerously-skip-permissions"), read: agy(`--sandbox --add-dir ${FOLDER}`) },
   claude: {
-    ship: toOutFile((model) => `claude -p --permission-mode bypassPermissions${modelFlag("--model", model)} > "$OUT_FILE" ${STDIN}`),
-    read: toOutFile((model) => `claude -p${modelFlag("--model", model)} --tools "Read,Grep,Glob" --strict-mcp-config --setting-sources user --add-dir ${FOLDER} > "$OUT_FILE" ${STDIN}`),
+    ship: claude("--permission-mode bypassPermissions"),
+    read: claude(`--tools "Read,Grep,Glob" --strict-mcp-config --setting-sources user --add-dir ${FOLDER}`),
   },
   opencode: {
     ship: toOutFile((model) => `opencode run --auto${modelFlag("-m", model)} > "$OUT_FILE" 2>&1 ${STDIN}`),

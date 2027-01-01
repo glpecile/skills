@@ -39,6 +39,14 @@ cd <repo> && PROMPT_FILE="$RUN/prompt.md" OUT_FILE="$RUN/answer.md" bash -c "$(j
 
 The answer is in `OUT_FILE`. `STOPPED: quota` in the output means that the CLI hit its limit. `providers` itself never runs the command.
 
+After the run, `usage` reads its tokens and the limits that are left. Compare several runs to set `capacity`.
+
+```sh
+bun scripts/providers.ts usage --cli claude --model claude-opus-5-6 --out "$RUN/answer.md" --json
+```
+
+`input` leaves out `cached`, the tokens read from a cache. Codex reports only `total`. opencode and qwarm report none.
+
 ## Exit codes
 
 | Exit | Meaning | Do |
@@ -55,7 +63,7 @@ An unknown quota is usable. It is not zero.
 2. The capabilities that the role and `--require` ask for.
 3. Installed, signed in, model offered, and quota at or over `min_quota`.
 4. The role's `rank`.
-5. The most left of the weekly limit. An unknown week counts as half used.
+5. The most weekly limit left, times the provider's `capacity`. An unknown week counts as half used.
 6. A family other than the session's.
 7. The most quota left in the tightest window, known before unknown. Then the name.
 
@@ -74,6 +82,9 @@ rank = ["claude", "codex"]        # best first, "provider" or "provider/model ke
 
 [providers.agy]
 enabled = false
+
+[providers.claude]
+capacity = 10                     # its week holds ten times the work of a provider with 1
 
 [providers.work]                  # a second provider behind a CLI
 cli = "opencode"
